@@ -1,0 +1,13 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+.Rproj.user/
+.Rhistory
+.RData
+*.Rcheck/
+*.tar.gz

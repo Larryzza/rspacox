@@ -1,0 +1,44 @@
+# srppcox (Python)
+
+Safe and robust prediction-powered inference for the Cox model (SRPP-Cox). Labeled
+subjects have follow-up and events; unlabeled subjects have covariates only. Both have
+predicted event times from one or more black boxes (machine learning models or LLMs).
+The working Cox model is fitted to the labeled data with an IPCW score truncated at `tau`,
+and the predictions on both samples are used to reduce its variance.
+
+## Install
+
+```bash
+pip install "git+https://github.com/<owner>/srppcox.git#subdirectory=python"
+```
+
+## Example
+
+```python
+from srppcox import srppcox
+
+fit = srppcox(
+    X, time, event, pred,           # labeled: covariates, follow-up, event (0/1), predicted times
+    X_unlabeled, pred_unlabeled,    # unlabeled: covariates, predicted times
+    tau=10.0,
+)
+print(fit.summary())
+fit.coef, fit.se, fit.vcov, fit.confint()
+fit.supervised.coef, fit.se_ratio   # labeled-only fit, and SE relative to it
+```
+
+`pred` is one column per black box, on the time scale of `time`. The predictions must not
+use the outcomes of the labeled or unlabeled subjects (train them on other data). Only the
+ordering of the predicted times and whether they fall before `tau` enter the estimator.
+
+Options: `crossfit=True` (with `n_folds`, `seed`, or `folds`) estimates the weight applied
+to each labeled fold without that fold; `solver="root"` solves the estimating equation
+instead of taking one Newton step from the labeled-only estimate.
+
+## Tests
+
+```bash
+python -m pytest
+```
+
+The tests compare every fit with the reference results in `../shared/reference`.
