@@ -1,0 +1,24 @@
+Package: srppcox
+Title: Safe and Robust Prediction-Powered Inference for the Cox Model
+Version: 0.0.1
+Authors@R:
+    person("Zian", "Zhuang", email = "zianzhuang@ucla.edu", role = c("aut", "cre"))
+Description: Fits the working Cox model to labeled survival data with an
+    inverse-probability-of-censoring weighted Cox score truncated at a time
+    horizon, and uses predicted event times from machine learning models or
+    large language models on labeled and unlabeled samples to reduce its
+    variance (SRPP-Cox).
+License: TBD
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3
+Depends:
+    R (>= 4.1.0)
+Imports:
+    nleqslv,
+    stats,
+    survival
+Suggests:
+    jsonlite,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3

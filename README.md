@@ -5,6 +5,6 @@ implementations.
 
 Work in progress.
 
-- `python/`: Python package
-- `r/`: R package
+- `python/`: Python package (`python -m pytest` in `python/`)
+- `r/`: R package (`devtools::test()` in `r/`)
 - `shared/reference/`: simulated datasets and reference results that both implementations must reproduce
