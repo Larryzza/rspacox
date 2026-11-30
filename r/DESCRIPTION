@@ -8,7 +8,7 @@ Description: Fits the working Cox model to labeled survival data with an
     horizon, and uses predicted event times from machine learning models or
     large language models on labeled and unlabeled samples to reduce its
     variance (SRPP-Cox).
-License: TBD
+License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3
