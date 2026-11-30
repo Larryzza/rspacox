@@ -9,7 +9,7 @@ and the predictions on both samples are used to reduce its variance.
 ## Install
 
 ```r
-remotes::install_github("<owner>/srppcox", subdir = "r")
+remotes::install_github("Larryzza/srppcox", subdir = "r")
 ```
 
 ## Example

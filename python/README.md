@@ -9,7 +9,7 @@ and the predictions on both samples are used to reduce its variance.
 ## Install
 
 ```bash
-pip install "git+https://github.com/<owner>/srppcox.git#subdirectory=python"
+pip install "git+https://github.com/Larryzza/srppcox.git#subdirectory=python"
 ```
 
 ## Example
