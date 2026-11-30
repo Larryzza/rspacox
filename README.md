@@ -1,5 +1,7 @@
 # srppcox
 
+[![CI](https://github.com/Larryzza/srppcox/actions/workflows/ci.yml/badge.svg)](https://github.com/Larryzza/srppcox/actions/workflows/ci.yml)
+
 Safe and robust prediction-powered inference for the Cox model (SRPP-Cox), with Python and R
 implementations.
 
