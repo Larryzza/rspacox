@@ -1,0 +1,159 @@
+---
+title: "Getting started with srppcox"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting started with srppcox}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+SRPP-Cox fits a Cox model to a labeled sample, where follow-up and events are observed,
+and uses predicted event times on the labeled sample and on a larger unlabeled sample,
+where only covariates are observed, to make the estimate more precise. The predictions can
+come from any model (a random survival forest, gradient boosting, a large language model,
+...) as long as it was not trained on the outcomes of these two samples. Good predictions
+reduce the standard errors; poor predictions leave the estimator close to the labeled-only
+fit.
+
+```{r packages}
+library(srppcox)
+```
+
+## Simulated data
+
+The outcome depends on two covariates of interest, `x1` and `x2`, and on a strongly
+prognostic auxiliary variable `z` that is not part of the Cox model we want to fit; the
+prediction model can use it, which is where the gain in precision comes from. There are three samples: a
+training sample used only to build the prediction model, a labeled sample of 300 subjects,
+and an unlabeled sample of 1500 subjects without follow-up.
+
+```{r simulate}
+set.seed(2026)
+simulate <- function(n) {
+  x1 <- rnorm(n)
+  x2 <- rbinom(n, 1, 0.5)
+  z <- 0.3 * x1 + rnorm(n, sd = sqrt(0.91))
+  t_event <- rexp(n, 0.05 * exp(0.5 * x1 - 0.5 * x2 + 1.5 * z))
+  t_cens <- runif(n, 2, 15)
+  data.frame(time = pmin(t_event, t_cens), status = as.integer(t_event <= t_cens),
+             x1 = x1, x2 = x2, z = z)
+}
+train <- simulate(1000)
+labeled <- simulate(300)
+unlabeled <- simulate(1500)[, c("x1", "x2", "z")]
+```
+
+We truncate at `tau = 5` years: events after five years do not enter the estimating
+equation.
+
+```{r tau}
+tau <- 5
+```
+
+## Predicted event times
+
+The prediction model here is a Cox model in `x1`, `x2`, and `z`, fitted to the training
+sample; any model that gives a survival curve per subject works the same way. `srppcox`
+needs one predicted event time per subject. A convenient way to get it from survival
+curves is to take, for every subject, the time at which the curve falls below a common
+level, chosen so that the share of training subjects predicted to have the event by `tau`
+equals the Kaplan--Meier event probability at `tau`; a curve that never falls that low
+gives `Inf` (no event expected). Only the ordering of the predicted times and whether they
+fall before `tau` matter. Predicted times must be larger for a later event: a risk score
+or a linear predictor orders subjects the other way and has to be converted first.
+
+```{r predicted-time}
+curve_at <- function(sf, t) sf$surv[max(which(sf$time <= t)), ]
+
+predicted_time <- function(model, newdata, train, tau) {
+  km <- survival::survfit(Surv(time, status) ~ 1, data = train)
+  event_rate <- 1 - km$surv[max(which(km$time <= tau))]
+  s_tau <- curve_at(survival::survfit(model, newdata = train), tau)
+  level <- stats::quantile(s_tau, event_rate, names = FALSE)
+  sf <- survival::survfit(model, newdata = newdata)
+  apply(sf$surv <= level, 2, function(below) {
+    if (any(below)) sf$time[which(below)[1]] else Inf
+  })
+}
+
+black_box <- survival::coxph(Surv(time, status) ~ x1 + x2 + z, data = train)
+labeled$pred_cox <- predicted_time(black_box, labeled, train, tau)
+unlabeled$pred_cox <- predicted_time(black_box, unlabeled, train, tau)
+summary(labeled$pred_cox[is.finite(labeled$pred_cox)])
+mean(labeled$pred_cox <= tau)
+```
+
+## Fitting SRPP-Cox
+
+```{r fit}
+fit <- srppcox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
+               pred = "pred_cox", tau = tau)
+fit
+```
+
+`coef` and `se` are the SRPP-Cox estimates. `se_supervised` is the standard error of the
+labeled-only fit (the IPCW Cox estimator truncated at `tau`), and `se_ratio` their ratio.
+A ratio of 0.8 means the labeled sample would have to be about `1 / 0.8^2 = 1.56` times as
+large to reach the same precision without the predictions.
+
+```{r compare}
+cbind(srppcox = coef(fit), supervised = fit$supervised$coefficients)
+confint(fit)
+```
+
+## Options
+
+`crossfit = TRUE` estimates the weight applied to each fold of the labeled sample without
+that fold. `solver = "root"` solves the estimating equation instead of taking one Newton
+step from the labeled-only estimate; the two agree to first order.
+
+```{r options}
+fit_cf <- srppcox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
+                  pred = "pred_cox", tau = tau, crossfit = TRUE, n_folds = 5, seed = 1)
+fit_root <- srppcox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
+                    pred = "pred_cox", tau = tau, solver = "root")
+rbind(one_step = coef(fit), crossfit = coef(fit_cf), root = coef(fit_root))
+```
+
+Several prediction models can be combined; each gets its own column in `pred`.
+
+```{r two-boxes}
+black_box_z <- survival::coxph(Surv(time, status) ~ z, data = train)
+labeled$pred_z <- predicted_time(black_box_z, labeled, train, tau)
+unlabeled$pred_z <- predicted_time(black_box_z, unlabeled, train, tau)
+fit2 <- srppcox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
+                pred = c("pred_cox", "pred_z"), tau = tau)
+summary(fit2)
+```
+
+## Uninformative predictions
+
+Predictions that carry no information about the outcome do not bias the estimate; the
+standard errors stay close to those of the labeled-only fit.
+
+```{r noise}
+labeled$pred_noise <- rexp(nrow(labeled), 0.1)
+unlabeled$pred_noise <- rexp(nrow(unlabeled), 0.1)
+fit_noise <- srppcox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
+                     pred = "pred_noise", tau = tau)
+summary(fit_noise)
+```
+
+## Practical notes
+
+- Train the prediction models on data other than the labeled and unlabeled samples, or
+  use a model that never saw these outcomes (for example a large language model given
+  only covariates).
+- The labeled sample should be a random subset of all subjects, so that labeled and
+  unlabeled subjects come from the same population.
+- Choose `tau` within the follow-up of the labeled sample: the censoring distribution is
+  estimated by reverse Kaplan--Meier and must stay positive up to `tau`.
+- Predicted times must be positive, on the time scale of `time`, and larger for a later
+  event; predicted times beyond `tau` only need to be larger than `tau`, and `Inf` means
+  no event expected. Passing a risk score by mistake does not invalidate the inference,
+  but the gain in precision is lost.
+- `srppcox_fit()` takes matrices instead of a formula and data frames.

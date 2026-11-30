@@ -5,10 +5,12 @@
 #' labeled and unlabeled samples to reduce its variance.
 #'
 #' Each column named in `pred` holds the predicted event times of one black box (a
-#' machine learning model or a large language model), on the time scale of the outcome.
-#' The predictions must not use the outcomes of the labeled or unlabeled subjects; train
-#' them on other data. Only the ordering of the predicted times and whether they fall
-#' before `tau` enter the estimator.
+#' machine learning model or a large language model), on the time scale of the outcome:
+#' positive, larger for a later event, and `Inf` when no event is expected. Only the
+#' ordering of the predicted times and whether they fall before `tau` enter the
+#' estimator, so risk scores and linear predictors, which order subjects the other way,
+#' must be converted to times first. The predictions must not use the outcomes of the
+#' labeled or unlabeled subjects; train them on other data.
 #'
 #' @param formula A formula with a [survival::Surv()] response, e.g.
 #'   `Surv(time, status) ~ x1 + x2`. Right-censored data only; no intercept is fitted.
@@ -84,7 +86,8 @@ srppcox <- function(formula, data, unlabeled, pred, tau, crossfit = FALSE, n_fol
 #'
 #' @param X Labeled covariate matrix (n x p), without an intercept column.
 #' @param time,event Labeled follow-up times (positive) and event indicators (0/1).
-#' @param pred Labeled predicted event times: a vector (one black box) or an n x K matrix.
+#' @param pred Labeled predicted event times: a vector (one black box) or an n x K matrix;
+#'   positive, larger for a later event, `Inf` when no event is expected.
 #' @param X_unlabeled Unlabeled covariate matrix (m x p).
 #' @param pred_unlabeled Unlabeled predicted event times: a vector or an m x K matrix.
 #' @inheritParams srppcox
@@ -172,7 +175,17 @@ srppcox_control <- function(tol = 1e-8, max_iter = 1000L, rcond = 1e-12) {
   list(tol = tol, max_iter = max_iter, rcond = rcond)
 }
 
-as_numeric_matrix <- function(value, name, rows = NULL) {
+PRED_MESSAGE <- paste(
+  "must hold predicted event times: positive, larger for a later event, and Inf when no",
+  "event is expected; risk scores and linear predictors are not predicted times")
+
+as_predictions <- function(value, name, rows) {
+  value <- as_numeric_matrix(value, name, rows, allow_inf = TRUE)
+  if (anyNA(value) || any(value <= 0)) stop(name, " ", PRED_MESSAGE, call. = FALSE)
+  value
+}
+
+as_numeric_matrix <- function(value, name, rows = NULL, allow_inf = FALSE) {
   if (is.data.frame(value)) value <- as.matrix(value)
   if (is.null(dim(value))) value <- matrix(value, ncol = 1)
   if (!is.numeric(value) || length(dim(value)) != 2 || nrow(value) < 1 || ncol(value) < 1) {
@@ -181,7 +194,7 @@ as_numeric_matrix <- function(value, name, rows = NULL) {
   if (!is.null(rows) && nrow(value) != rows) {
     stop(sprintf("%s must have %d rows", name, rows), call. = FALSE)
   }
-  if (!all(is.finite(value))) {
+  if (!allow_inf && !all(is.finite(value))) {
     stop(sprintf("%s must be finite (no missing values)", name), call. = FALSE)
   }
   storage.mode(value) <- "double"
@@ -198,16 +211,15 @@ validated_data <- function(X, time, event, pred, X_u, pred_u, tau) {
   if (length(event) != n || anyNA(event) || !all(event %in% c(0, 1))) {
     stop(sprintf("event must hold %d values that are 0 or 1", n), call. = FALSE)
   }
-  pred <- as_numeric_matrix(pred, "pred", n)
+  pred <- as_predictions(pred, "pred", n)
   X_u <- as_numeric_matrix(X_u, "X_unlabeled")
   if (ncol(X_u) != ncol(X)) {
     stop(sprintf("X_unlabeled must have the %d columns of X", ncol(X)), call. = FALSE)
   }
-  pred_u <- as_numeric_matrix(pred_u, "pred_unlabeled", nrow(X_u))
+  pred_u <- as_predictions(pred_u, "pred_unlabeled", nrow(X_u))
   if (ncol(pred_u) != ncol(pred)) {
     stop("pred and pred_unlabeled must have the same number of black boxes", call. = FALSE)
   }
-  if (any(pred <= 0) || any(pred_u <= 0)) stop("predicted times must be positive", call. = FALSE)
   if (!is.numeric(tau) || length(tau) != 1 || !is.finite(tau) || tau <= 0) {
     stop("tau must be positive and finite", call. = FALSE)
   }

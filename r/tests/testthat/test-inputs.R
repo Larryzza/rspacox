@@ -50,6 +50,26 @@ test_that("seeded cross-fitting is reproducible and leaves the random state alon
   expect_equal(as.vector(table(a$folds)), c(40L, 40L, 40L))
 })
 
+test_that("Inf predicted times mean no event expected", {
+  s <- sim()
+  f <- Surv(time, status) ~ x1 + x2
+  beyond <- s
+  never <- s
+  for (part in c("labeled", "unlabeled")) {
+    beyond[[part]]$pred <- ifelse(s[[part]]$pred > 4, 1e6, s[[part]]$pred)
+    never[[part]]$pred <- ifelse(s[[part]]$pred > 4, Inf, s[[part]]$pred)
+  }
+  a <- srppcox(f, beyond$labeled, beyond$unlabeled, "pred", tau = 4)
+  b <- srppcox(f, never$labeled, never$unlabeled, "pred", tau = 4)
+  expect_equal(coef(b), coef(a), tolerance = 1e-12)
+  expect_equal(vcov(b), vcov(a), tolerance = 1e-10)
+  for (bad in c(NA, NaN, -Inf, 0, -1)) {
+    u <- s$unlabeled
+    u$pred[3] <- bad
+    expect_error(srppcox(f, s$labeled, u, "pred", tau = 4), "risk scores and linear predictors")
+  }
+})
+
 test_that("invalid inputs are rejected", {
   s <- sim()
   f <- Surv(time, status) ~ x1 + x2

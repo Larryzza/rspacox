@@ -25,7 +25,8 @@ srppcox_fit(
 
 \item{time, event}{Labeled follow-up times (positive) and event indicators (0/1).}
 
-\item{pred}{Labeled predicted event times: a vector (one black box) or an n x K matrix.}
+\item{pred}{Labeled predicted event times: a vector (one black box) or an n x K matrix;
+positive, larger for a later event, \code{Inf} when no event is expected.}
 
 \item{X_unlabeled}{Unlabeled covariate matrix (m x p).}
 

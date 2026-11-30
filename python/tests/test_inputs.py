@@ -56,6 +56,26 @@ def test_invalid_inputs(change, message):
         srppcox(**d, tau=4.0)
 
 
+def test_infinite_predicted_times():
+    d = _data()
+    tau = 4.0
+    beyond = {key: np.where(d[key] > tau, 1e6, d[key]) for key in ("pred", "pred_unlabeled")}
+    never = {key: np.where(d[key] > tau, np.inf, d[key]) for key in ("pred", "pred_unlabeled")}
+    a = srppcox(**{**d, **beyond}, tau=tau)
+    b = srppcox(**{**d, **never}, tau=tau)
+    np.testing.assert_allclose(b.coef, a.coef, rtol=1e-12)
+    np.testing.assert_allclose(b.vcov, a.vcov, rtol=1e-10)
+
+
+@pytest.mark.parametrize("bad", [np.nan, -np.inf, 0.0, -1.0])
+def test_predicted_times_must_be_positive_times(bad):
+    d = _data()
+    d["pred_unlabeled"] = d["pred_unlabeled"].copy()
+    d["pred_unlabeled"][3] = bad
+    with pytest.raises(ValueError, match="risk scores and linear predictors"):
+        srppcox(**d, tau=4.0)
+
+
 def test_invalid_options():
     d = _data()
     with pytest.raises(ValueError, match="tau"):

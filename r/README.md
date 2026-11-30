@@ -26,12 +26,18 @@ fit$supervised   # labeled-only fit
 Each `pred` column holds one black box's predicted event times, on the time scale of
 `time`. The predictions must not use the outcomes of the labeled or unlabeled subjects
 (train them on other data). Only the ordering of the predicted times and whether they fall
-before `tau` enter the estimator.
+before `tau` enter the estimator. Predicted times must be larger for a later event, with
+`Inf` when no event is expected: convert risk scores or linear predictors to times first.
 
 Options: `crossfit = TRUE` (with `n_folds`, `seed`, or `folds`) estimates the weight
 applied to each labeled fold without that fold; `solver = "root"` solves the estimating
 equation instead of taking one Newton step from the labeled-only estimate.
 `srppcox_fit()` takes matrices, with the arguments of the Python function.
+
+A worked example with simulated data, from training a prediction model to reading the output,
+is in the vignette ([`vignettes/srppcox.Rmd`](vignettes/srppcox.Rmd);
+`vignette("srppcox", package = "srppcox")` once installed with
+`remotes::install_github(..., build_vignettes = TRUE)`).
 
 ## Tests
 

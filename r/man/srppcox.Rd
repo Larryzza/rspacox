@@ -54,10 +54,12 @@ labeled and unlabeled samples to reduce its variance.
 }
 \details{
 Each column named in \code{pred} holds the predicted event times of one black box (a
-machine learning model or a large language model), on the time scale of the outcome.
-The predictions must not use the outcomes of the labeled or unlabeled subjects; train
-them on other data. Only the ordering of the predicted times and whether they fall
-before \code{tau} enter the estimator.
+machine learning model or a large language model), on the time scale of the outcome:
+positive, larger for a later event, and \code{Inf} when no event is expected. Only the
+ordering of the predicted times and whether they fall before \code{tau} enter the
+estimator, so risk scores and linear predictors, which order subjects the other way,
+must be converted to times first. The predictions must not use the outcomes of the
+labeled or unlabeled subjects; train them on other data.
 }
 \examples{
 set.seed(1)

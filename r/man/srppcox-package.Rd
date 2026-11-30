@@ -8,7 +8,7 @@
 Fits the working Cox model to labeled survival data with an inverse-probability-of-censoring weighted Cox score truncated at a time horizon, and uses predicted event times from machine learning models or large language models on labeled and unlabeled samples to reduce its variance (SRPP-Cox).
 }
 \author{
-\strong{Maintainer}: Zian Zhuang \email{maintainer@example.com}
+\strong{Maintainer}: Zian Zhuang \email{zianzhuang@ucla.edu}
 
 }
 \keyword{internal}

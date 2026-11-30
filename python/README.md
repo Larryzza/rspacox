@@ -30,10 +30,15 @@ fit.supervised.coef, fit.se_ratio   # labeled-only fit, and SE relative to it
 `pred` is one column per black box, on the time scale of `time`. The predictions must not
 use the outcomes of the labeled or unlabeled subjects (train them on other data). Only the
 ordering of the predicted times and whether they fall before `tau` enter the estimator.
+Predicted times must be larger for a later event, with `inf` when no event is expected:
+convert risk scores or linear predictors to times first.
 
 Options: `crossfit=True` (with `n_folds`, `seed`, or `folds`) estimates the weight applied
 to each labeled fold without that fold; `solver="root"` solves the estimating equation
 instead of taking one Newton step from the labeled-only estimate.
+
+A worked example with simulated data, from training a prediction model to reading the output,
+is in [`examples/getting_started.ipynb`](examples/getting_started.ipynb).
 
 ## Tests
 

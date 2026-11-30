@@ -128,7 +128,10 @@ def srppcox(
         Labeled covariates ``(n, p)``, follow-up times and event indicators (1 = event).
     pred
         Predicted event times of the labeled subjects, ``(n,)`` for one black box or
-        ``(n, K)`` for ``K``; on the time scale of ``time``. The predictions must not
+        ``(n, K)`` for ``K``; on the time scale of ``time``, larger for a later event, and
+        ``inf`` when no event is expected. Only their ordering and whether they fall before
+        ``tau`` are used, so risk scores and linear predictors, which order subjects the
+        other way, must be converted to times first. The predictions must not
         use the outcomes of the labeled or unlabeled subjects.
     X_unlabeled, pred_unlabeled
         Covariates ``(m, p)`` and predicted event times ``(m,)`` or ``(m, K)`` of the
@@ -215,7 +218,20 @@ def _column_names(X, prefix: str) -> tuple[str, ...]:
     return tuple(f"{prefix}{j + 1}" for j in range(p))
 
 
-def _matrix(value, name: str, rows: int | None = None) -> NDArray[np.float64]:
+PRED_MESSAGE = ("must hold predicted event times: positive, larger for a later event, and Inf "
+                "when no event is expected; risk scores and linear predictors are not "
+                "predicted times")
+
+
+def _predictions(value, name: str, rows: int) -> NDArray[np.float64]:
+    array = _matrix(value, name, rows, allow_inf=True)
+    if np.any(np.isnan(array)) or np.any(array <= 0):
+        raise ValueError(f"{name} {PRED_MESSAGE}")
+    return array
+
+
+def _matrix(value, name: str, rows: int | None = None, *,
+            allow_inf: bool = False) -> NDArray[np.float64]:
     try:
         array = np.asarray(value, dtype=float)
     except (TypeError, ValueError) as exc:
@@ -226,6 +242,8 @@ def _matrix(value, name: str, rows: int | None = None) -> NDArray[np.float64]:
         raise ValueError(f"{name} must be a nonempty vector or two-dimensional array")
     if rows is not None and array.shape[0] != rows:
         raise ValueError(f"{name} must have {rows} rows")
+    if allow_inf:
+        return array
     if not np.all(np.isfinite(array)):
         raise ValueError(f"{name} must be finite (no missing values)")
     return array
@@ -240,15 +258,13 @@ def _validated_data(X, time, event, pred, X_u, pred_u, tau) -> _core.Data:
     event_raw = np.asarray(event)
     if event_raw.shape != (n,) or not np.all((event_raw == 0) | (event_raw == 1)):
         raise ValueError(f"event must hold {n} values that are 0 or 1")
-    pred = _matrix(pred, "pred", n)
+    pred = _predictions(pred, "pred", n)
     X_u = _matrix(X_u, "X_unlabeled")
     if X_u.shape[1] != p:
         raise ValueError(f"X_unlabeled must have the {p} columns of X")
-    pred_u = _matrix(pred_u, "pred_unlabeled", len(X_u))
+    pred_u = _predictions(pred_u, "pred_unlabeled", len(X_u))
     if pred_u.shape[1] != pred.shape[1]:
         raise ValueError("pred and pred_unlabeled must have the same number of black boxes")
-    if np.any(pred <= 0) or np.any(pred_u <= 0):
-        raise ValueError("predicted times must be positive")
     tau = float(tau)
     if not np.isfinite(tau) or tau <= 0:
         raise ValueError("tau must be positive and finite")
