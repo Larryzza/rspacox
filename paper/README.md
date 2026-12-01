@@ -74,6 +74,63 @@ censoring levels). The full run, ten setting-size combinations of 2,000 replicat
 about one core-hour, or ten minutes with 8 workers. Computing the reference values takes
 a few minutes per setting the first time.
 
-## Data analysis (Section 4)
+## Data analysis (Section 4 and Section S11 of the Supplementary Material)
 
-To be added.
+```bash
+WORKERS=8 ./run_nhanes.sh
+```
+
+downloads the public NHANES files, builds the analysis pool, runs the 500 splits of Analyses A
+and B and writes Table 2. The steps can also be run separately:
+
+```bash
+python nhanes/download.py
+python nhanes/cohort.py
+python nhanes/run.py --analysis A --workers 8
+python nhanes/run.py --analysis B --workers 8
+python nhanes/summarize.py
+```
+
+`download.py` fetches from the CDC website, into `data/nhanes/raw/` (about 300 MB), the
+examination, laboratory and questionnaire files of the 1999-2000 to 2017-2018 cycles, the 2019
+public-use Linked Mortality Files, and the 2017-March 2020 and 2021-2023 files that give the
+number of participants without linked outcomes. `cohort.py` writes the analysis pool to
+`data/nhanes/cohort.csv` and prints its size (27,396 participants, 2,969 deaths within 10 years)
+and the number of participants without linked outcomes (8,233).
+
+| Output (`results/nhanes/`) | Paper |
+|---|---|
+| `table2.tex` | Table 2 |
+| `metrics.csv` | bias, mean squared errors and their ratios, by coefficient |
+
+### Predictions of the language models
+
+`nhanes/predictions/` holds the predictions used in the paper: the probabilities of death within
+2, 4, 6, 8 and 12 years of every participant of the pool (`SEQN` is the NHANES participant
+identifier) from GPT-6 Luna (`luna.csv`), gpt-4.1-nano (`nano.csv`) and GPT-6 Luna given the
+observed outcome (`luna_outcome.csv`). They can be requested again with an OpenRouter key:
+
+```bash
+python nhanes/llm.py preview                      # the request for one participant
+OPENROUTER_API_KEY=... python nhanes/llm.py query --model openai/gpt-6-luna
+python nhanes/llm.py parse --model openai/gpt-6-luna --output luna.csv
+# gpt-4.1-nano: --model openai/gpt-4.1-nano; the outcome-informed rule: add --outcome
+```
+
+Replies at temperature 0 still vary between runs and as the models are updated, so new
+predictions differ somewhat from those of the paper.
+
+### Files
+
+| File | Contents |
+|---|---|
+| `nhanes/download.py` | public NHANES files |
+| `nhanes/cohort.py` | analysis pool: covariates, harmonization across cycles, outcome |
+| `nhanes/llm.py` | prompts, requests to the language models, parsing of the replies |
+| `nhanes/run.py` | auxiliary event times from the predictions; splits and fits |
+| `nhanes/summarize.py` | metrics and Table 2 |
+
+A split takes about 0.6 seconds on one core, so both analyses take about ten minutes.
+
+The analysis uses the public-use NHANES files and Linked Mortality Files of the National Center
+for Health Statistics, whose data use restrictions forbid any attempt to identify participants.
