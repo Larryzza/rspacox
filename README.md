@@ -10,3 +10,4 @@ Work in progress.
 - `python/`: Python package (`python -m pytest` in `python/`)
 - `r/`: R package (`devtools::test()` in `r/`)
 - `shared/reference/`: simulated datasets and reference results that both implementations must reproduce
+- `paper/`: code that reproduces the simulations of the paper (see `paper/README.md`)

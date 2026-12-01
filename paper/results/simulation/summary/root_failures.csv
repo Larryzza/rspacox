@@ -1,0 +1,39 @@
+setting,n,method,message,count
+s1,200,srpp_root_joint,FloatingPointError: the range of the linear predictor is too wide; standardize the covariates,6
+s1,200,srpp_root_joint,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 5.552e-02 exceeds 1.000e-06",2
+s1,200,srpp_root_rule1,FloatingPointError: the range of the linear predictor is too wide; standardize the covariates,4
+s1,200,srpp_root_rule2,FloatingPointError: the range of the linear predictor is too wide; standardize the covariates,2
+s2,200,srpp_root_joint,FloatingPointError: the range of the linear predictor is too wide; standardize the covariates,2
+s2,200,srpp_root_joint,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 1.343e-02 exceeds 1.000e-06",2
+s2,200,srpp_root_joint,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 1.627e-02 exceeds 1.000e-06",2
+s2,200,srpp_root_joint,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 1.750e-02 exceeds 1.000e-06",2
+s2,200,srpp_root_joint,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 5.348e-03 exceeds 1.000e-06",2
+s2,200,srpp_root_joint,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 6.490e-02 exceeds 1.000e-06",2
+s2,200,srpp_root_joint,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 8.736e-03 exceeds 1.000e-06",2
+s2,200,srpp_root_rule1,FloatingPointError: the range of the linear predictor is too wide; standardize the covariates,2
+s2,200,srpp_root_rule1,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 1.745e-02 exceeds 1.000e-06",2
+s2,200,srpp_root_rule1,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 3.347e-02 exceeds 1.000e-06",2
+s2,200,srpp_root_rule1,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 7.966e-03 exceeds 1.000e-06",2
+s2,200,srpp_root_rule2,FloatingPointError: the range of the linear predictor is too wide; standardize the covariates,4
+s2,200,srpp_root_rule2,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 1.074e-02 exceeds 1.000e-06",2
+s3,200,srpp_root_joint,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 1.097e-01 exceeds 1.000e-06",2
+s3,200,srpp_root_joint,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 7.317e-02 exceeds 1.000e-06",2
+s3,200,srpp_root_rule1,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 1.111e-01 exceeds 1.000e-06",2
+s3,200,srpp_root_rule1,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 7.360e-02 exceeds 1.000e-06",2
+s5,200,srpp_root_joint,"RuntimeError: hybr stalled; Levenberg-Marquardt restart: Both actual and predicted relative reductions in the sum of squares
+  are at most 0.000000; residual norm 4.351e-03 exceeds 1.000e-06",2
