@@ -9,7 +9,8 @@ without cross-fitting) and weight ``W_f`` estimated without fold ``f``:
 
     U(beta) + sum_f (n_f / n) W_f [S_U,k(beta) - S_L,f,k(beta)]_k = 0,
 
-where ``U`` is the labeled IPCW target score, ``S_U,k`` the pseudo score of black box
+where ``U`` is the labeled IPCW target score (reverse Kaplan--Meier weights, or weights from a
+Cox model of the censoring time on X with ``censoring="cox"``), ``S_U,k`` the pseudo score of black box
 ``k`` on the unlabeled sample and ``S_L,f,k`` that on the labeled fold ``f``, with
 risk sets formed within the fold.
 """
@@ -22,6 +23,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.optimize import root
 
+from srppcox._censoring import cox_ipcw_derivative, cox_ipcw_influence, cox_ipcw_score
 from srppcox._scores import (
     ipcw_derivative,
     ipcw_influence,
@@ -29,6 +31,8 @@ from srppcox._scores import (
     pseudo_influence,
     pseudo_score,
 )
+
+CENSORING = ("km", "cox")
 
 
 @dataclass(frozen=True)
@@ -40,6 +44,7 @@ class Data:
     X_u: NDArray[np.float64]         # unlabeled covariates (m, p)
     pred_u: NDArray[np.float64]      # unlabeled predicted times (m, K)
     tau: float
+    censoring: str = "km"            # "km" or "cox": how the IPCW weights are estimated
 
     @property
     def n(self) -> int:
@@ -55,7 +60,24 @@ class Data:
 
     def subset(self, rows: NDArray[np.int64]) -> "Data":
         return Data(self.X[rows], self.time[rows], self.event[rows], self.pred[rows],
-                    self.X_u, self.pred_u, self.tau)
+                    self.X_u, self.pred_u, self.tau, self.censoring)
+
+
+# ----------------------------------------------------------------------------- target score
+
+def target_score(d: Data, beta: NDArray[np.float64]) -> NDArray[np.float64]:
+    f = cox_ipcw_score if d.censoring == "cox" else ipcw_score
+    return f(d.X, d.time, d.event, beta, d.tau)
+
+
+def target_derivative(d: Data, beta: NDArray[np.float64]) -> NDArray[np.float64]:
+    f = cox_ipcw_derivative if d.censoring == "cox" else ipcw_derivative
+    return f(d.X, d.time, d.event, beta, d.tau)
+
+
+def target_influence(d: Data, beta: NDArray[np.float64]) -> NDArray[np.float64]:
+    f = cox_ipcw_influence if d.censoring == "cox" else ipcw_influence
+    return f(d.X, d.time, d.event, beta, d.tau)
 
 
 # ----------------------------------------------------------------------------- supervised
@@ -74,12 +96,12 @@ def fit_supervised(d: Data, tol: float = 1e-7, max_iter: int = 1000) -> Supervis
     if not np.any(d.event & (d.time <= d.tau)):
         raise ValueError("no labeled event at or before tau")
     beta = np.zeros(d.X.shape[1])
-    value = ipcw_score(d.X, d.time, d.event, beta, d.tau)
+    value = target_score(d, beta)
     norm = float(np.linalg.norm(value))
     score_tolerance = max(10.0 * tol, 1e-8)
     message = "maximum Newton iterations reached"
     for _ in range(max_iter):
-        derivative = ipcw_derivative(d.X, d.time, d.event, beta, d.tau)
+        derivative = target_derivative(d, beta)
         try:
             step = np.linalg.solve(derivative, value)
         except np.linalg.LinAlgError:
@@ -88,7 +110,7 @@ def fit_supervised(d: Data, tol: float = 1e-7, max_iter: int = 1000) -> Supervis
         size = 1.0
         while True:
             candidate = beta - size * step
-            candidate_value = ipcw_score(d.X, d.time, d.event, candidate, d.tau)
+            candidate_value = target_score(d, candidate)
             candidate_norm = float(np.linalg.norm(candidate_value))
             if candidate_norm < norm or size < 1e-8:
                 break
@@ -115,8 +137,8 @@ def centered_covariance(rows: NDArray[np.float64]) -> NDArray[np.float64]:
 
 
 def supervised_vcov(d: Data, beta: NDArray[np.float64]) -> NDArray[np.float64]:
-    influence = ipcw_influence(d.X, d.time, d.event, beta, d.tau)
-    h = ipcw_derivative(d.X, d.time, d.event, beta, d.tau)
+    influence = target_influence(d, beta)
+    h = target_derivative(d, beta)
     return sandwich(h, centered_covariance(influence), d.n)
 
 
@@ -147,7 +169,7 @@ def optimal_weight(d: Data, beta: NDArray[np.float64], unlabeled_fraction: float
     ``unlabeled_fraction`` is ``m / N`` of the full design.
     """
 
-    target = ipcw_influence(d.X, d.time, d.event, beta, d.tau)
+    target = target_influence(d, beta)
     auxiliary = auxiliary_influences(d, beta)
     target_c = target - target.mean(axis=0)
     aux_c = auxiliary - auxiliary.mean(axis=0)
@@ -168,7 +190,7 @@ def optimal_weight(d: Data, beta: NDArray[np.float64], unlabeled_fraction: float
 
 def equation(beta: NDArray[np.float64], d: Data, fold_rows: tuple[NDArray[np.int64], ...],
              weights: tuple[NDArray[np.float64], ...]) -> NDArray[np.float64]:
-    total = ipcw_score(d.X, d.time, d.event, beta, d.tau)
+    total = target_score(d, beta)
     unlabeled = [pseudo_score(d.X_u, d.pred_u[:, k], beta, d.tau) for k in range(d.k)]
     for rows, weight in zip(fold_rows, weights, strict=True):
         differences = np.concatenate([
@@ -190,7 +212,7 @@ class Solution:
 def solve_one_step(eq, start: NDArray[np.float64], d: Data) -> Solution:
     """One Newton step from the supervised estimate, with the target-score derivative."""
 
-    h = ipcw_derivative(d.X, d.time, d.event, start, d.tau)
+    h = target_derivative(d, start)
     beta = start - np.linalg.solve(h, eq(start))
     if not np.all(np.isfinite(beta)):
         raise FloatingPointError("the one-step update is not finite")
@@ -235,7 +257,7 @@ def srpp_vcov(d: Data, beta: NDArray[np.float64], fold_rows: tuple[NDArray[np.in
     average weight.
     """
 
-    target = ipcw_influence(d.X, d.time, d.event, beta, d.tau)
+    target = target_influence(d, beta)
     auxiliary = auxiliary_influences(d, beta)
     aux_l, aux_u = auxiliary[: d.n], auxiliary[d.n:]
     zeta_l = target.copy()
@@ -243,5 +265,5 @@ def srpp_vcov(d: Data, beta: NDArray[np.float64], fold_rows: tuple[NDArray[np.in
         zeta_l[rows] -= aux_l[rows] @ weight.T
     zeta_u = aux_u @ average_weight.T
     v_g = centered_covariance(zeta_l) + (d.n / d.m) * centered_covariance(zeta_u)
-    h = ipcw_derivative(d.X, d.time, d.event, beta, d.tau)
+    h = target_derivative(d, beta)
     return sandwich(h, v_g, d.n)

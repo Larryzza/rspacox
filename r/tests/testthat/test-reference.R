@@ -4,12 +4,13 @@ closed_form <- 1e-8
 root_tol <- 1e-6
 
 for (name in DATASETS) {
-  for (case in CASES) {
-    test_that(sprintf("%s %s matches the reference", name, case), {
+  for (censoring in CENSORING) for (case in CASES) {
+    test_that(sprintf("%s %s (%s censoring weights) matches the reference", name, case, censoring), {
       skip_without_reference()
       r <- load_reference(name)
-      spec <- r$ref$cases[[case]]
-      fit <- fit_case(r, case)
+      spec <- reference_block(r, censoring)$cases[[case]]
+      fit <- fit_case(r, case, censoring)
+      expect_identical(fit$censoring, censoring)
       tol <- if (spec$solver == "root") root_tol else closed_form
       expect_true(fit$converged)
       expect_close(coef(fit), unlist(spec$coef), tol)
@@ -27,6 +28,23 @@ for (name in DATASETS) {
       }
     })
   }
+
+  test_that(sprintf("%s supervised fit and target with Cox censoring weights match the reference", name), {
+    skip_without_reference()
+    r <- load_reference(name)
+    block <- r$ref$censoring_cox
+    fit <- fit_case(r, "nocf_one_step", "cox")
+    expect_close(fit$supervised$coefficients, unlist(block$supervised$coef), closed_form)
+    expect_close(fit$supervised$var, as_matrix_rows(block$supervised$vcov), closed_form)
+    comp <- block$components_at_supervised
+    beta <- unlist(comp$beta)
+    d <- r$data
+    event <- d$event == 1
+    expect_close(srppcox:::cox_ipcw_score(d$X, d$time, event, beta, r$ref$tau),
+                 unlist(comp$target_score), 1e-8, atol = 1e-12)
+    expect_close(srppcox:::cox_ipcw_derivative(d$X, d$time, event, beta, r$ref$tau),
+                 as_matrix_rows(comp$target_derivative), closed_form)
+  })
 
   test_that(sprintf("%s supervised fit and components match the reference", name), {
     skip_without_reference()

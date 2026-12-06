@@ -30,9 +30,13 @@ load_reference <- function(name) {
   )
 }
 
-fit_case <- function(r, case) {
-  spec <- r$ref$cases[[case]]
-  args <- c(r$data, list(tau = r$ref$tau, crossfit = spec$crossfit,
+reference_block <- function(r, censoring = "km") {
+  if (censoring == "km") r$ref else r$ref$censoring_cox
+}
+
+fit_case <- function(r, case, censoring = "km") {
+  spec <- reference_block(r, censoring)$cases[[case]]
+  args <- c(r$data, list(tau = r$ref$tau, censoring = censoring, crossfit = spec$crossfit,
                          folds = if (spec$crossfit) r$folds else NULL, solver = spec$solver))
   do.call(srppcox_fit, args)
 }
@@ -46,5 +50,6 @@ expect_close <- function(actual, expected, rtol, atol = 1e-10) {
                         info = sprintf("max abs diff %.3e", max(diff)))
 }
 
-DATASETS <- c("basic", "two_boxes_ties", "small")
+DATASETS <- c("basic", "two_boxes_ties", "small", "dependent_censoring")
+CENSORING <- c("km", "cox")
 CASES <- c("nocf_one_step", "nocf_root", "cf5_one_step", "cf5_root")

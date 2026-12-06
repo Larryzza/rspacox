@@ -18,6 +18,12 @@
 #' @param unlabeled Unlabeled data frame: the covariates in `formula` and the `pred` columns.
 #' @param pred Names of the predicted-time columns, one per black box.
 #' @param tau Truncation time: events and pseudo events after `tau` are not counted.
+#' @param censoring How the inverse probability of censoring weights are estimated: `"km"`
+#'   (reverse Kaplan-Meier, for censoring independent of the event time and of the
+#'   covariates) or `"cox"` (a Cox model for the censoring time given the covariates, for
+#'   censoring that depends on them; requires the censoring time to be independent of the
+#'   event time given the covariates). With `"cox"` the risk sets are weighted as well and
+#'   the variance accounts for estimating the censoring model.
 #' @param crossfit Estimate the weight applied to each labeled fold without that fold.
 #' @param n_folds Number of random folds when `crossfit = TRUE` and `folds` is `NULL`.
 #' @param folds Optional fold labels, one per labeled subject (`crossfit = TRUE` only).
@@ -42,11 +48,12 @@
 #'                unlabeled = all[-(1:n), ], pred = "pred", tau = 4)
 #' summary(fit)
 #' @export
-srppcox <- function(formula, data, unlabeled, pred, tau, crossfit = FALSE, n_folds = 5L,
-                    folds = NULL, seed = NULL, solver = c("one_step", "root"),
-                    control = srppcox_control()) {
+srppcox <- function(formula, data, unlabeled, pred, tau, censoring = c("km", "cox"),
+                    crossfit = FALSE, n_folds = 5L, folds = NULL, seed = NULL,
+                    solver = c("one_step", "root"), control = srppcox_control()) {
   call <- match.call()
   solver <- match.arg(solver)
+  censoring <- match.arg(censoring)
   mf <- stats::model.frame(formula, data = data, na.action = stats::na.pass)
   y <- stats::model.response(mf)
   if (!inherits(y, "Surv") || attr(y, "type") != "right") {
@@ -72,7 +79,7 @@ srppcox <- function(formula, data, unlabeled, pred, tau, crossfit = FALSE, n_fol
   }
   fit <- srppcox_fit(X, y[, "time"], y[, "status"], as.matrix(data[, pred, drop = FALSE]),
                      X_u, as.matrix(unlabeled[, pred, drop = FALSE]), tau = tau,
-                     crossfit = crossfit, n_folds = n_folds, folds = folds, seed = seed,
+                     censoring = censoring, crossfit = crossfit, n_folds = n_folds, folds = folds, seed = seed,
                      solver = solver, control = control)
   fit$call <- call
   fit$pred <- pred
@@ -94,10 +101,12 @@ srppcox <- function(formula, data, unlabeled, pred, tau, crossfit = FALSE, n_fol
 #' @return An object of class `"srppcox"`; see [srppcox()].
 #' @export
 srppcox_fit <- function(X, time, event, pred, X_unlabeled, pred_unlabeled, tau,
-                        crossfit = FALSE, n_folds = 5L, folds = NULL, seed = NULL,
-                        solver = c("one_step", "root"), control = srppcox_control()) {
+                        censoring = c("km", "cox"), crossfit = FALSE, n_folds = 5L,
+                        folds = NULL, seed = NULL, solver = c("one_step", "root"),
+                        control = srppcox_control()) {
   solver <- match.arg(solver)
-  d <- validated_data(X, time, event, pred, X_unlabeled, pred_unlabeled, tau)
+  censoring <- match.arg(censoring)
+  d <- validated_data(X, time, event, pred, X_unlabeled, pred_unlabeled, tau, censoring)
   n <- nrow(d$X)
   m <- nrow(d$X_u)
   names <- colnames(d$X)
@@ -152,7 +161,8 @@ srppcox_fit <- function(X, time, event, pred, X_unlabeled, pred_unlabeled, tau,
     coefficients = coefficients, var = vcov,
     supervised = list(coefficients = stats::setNames(beta_sup, names), var = vcov_sup),
     weight_matrix = average_weight, fold_weight_matrices = weights, folds = split$labels,
-    tau = d$tau, crossfit = crossfit, n_folds = if (crossfit) length(split$rows) else 1L,
+    tau = d$tau, censoring = censoring, crossfit = crossfit,
+    n_folds = if (crossfit) length(split$rows) else 1L,
     solver = solver, converged = sol$converged, residual_norm = sol$residual_norm,
     message = sol$message, n_labeled = n, n_unlabeled = m,
     n_events_tau = sum(d$event & d$time <= d$tau), n_blackboxes = ncol(d$pred),
@@ -201,7 +211,7 @@ as_numeric_matrix <- function(value, name, rows = NULL, allow_inf = FALSE) {
   value
 }
 
-validated_data <- function(X, time, event, pred, X_u, pred_u, tau) {
+validated_data <- function(X, time, event, pred, X_u, pred_u, tau, censoring = "km") {
   X <- as_numeric_matrix(X, "X")
   n <- nrow(X)
   if (!is.numeric(time) || length(time) != n || !all(is.finite(time)) || any(time <= 0)) {
@@ -223,8 +233,9 @@ validated_data <- function(X, time, event, pred, X_u, pred_u, tau) {
   if (!is.numeric(tau) || length(tau) != 1 || !is.finite(tau) || tau <= 0) {
     stop("tau must be positive and finite", call. = FALSE)
   }
-  list(X = X, time = as.double(time), event = event == 1, pred = pred, X_u = X_u,
-       pred_u = pred_u, tau = as.double(tau))
+  with_censoring_fit(list(X = X, time = as.double(time), event = event == 1, pred = pred,
+                          X_u = X_u, pred_u = pred_u, tau = as.double(tau),
+                          censoring = censoring))
 }
 
 MIN_FOLD_SIZE <- 2L

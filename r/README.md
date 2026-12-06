@@ -31,7 +31,12 @@ before `tau` enter the estimator. Predicted times must be larger for a later eve
 
 Options: `crossfit = TRUE` (with `n_folds`, `seed`, or `folds`) estimates the weight
 applied to each labeled fold without that fold; `solver = "root"` solves the estimating
-equation instead of taking one Newton step from the labeled-only estimate.
+equation instead of taking one Newton step from the labeled-only estimate;
+`censoring = "cox"` takes the censoring weights from a Cox model for the censoring time
+given the covariates instead of the reverse Kaplan-Meier estimator (`censoring = "km"`, the
+default), for censoring that depends on the covariates. It requires the censoring time to be
+independent of the event time given the covariates, and the variance accounts for
+estimating the censoring model.
 `srppcox_fit()` takes matrices, with the arguments of the Python function.
 
 A worked example with simulated data, from training a prediction model to reading the output,

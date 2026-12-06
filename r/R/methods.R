@@ -26,8 +26,9 @@ summary.srppcox <- function(object, ...) {
 print.summary.srppcox <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
   o <- x$object
   cf <- if (o$crossfit) sprintf("%d-fold cross-fitting", o$n_folds) else "no cross-fitting"
-  cat(sprintf("SRPP-Cox (IPCW Cox truncated at tau = %g; %s; solver %s)\n", o$tau, cf,
-              o$solver))
+  weights <- if (identical(o$censoring, "cox")) "Cox model for censoring given X" else "Kaplan-Meier"
+  cat(sprintf("SRPP-Cox (IPCW Cox truncated at tau = %g; censoring weights: %s; %s; solver %s)\n",
+              o$tau, weights, cf, o$solver))
   cat(sprintf("labeled n = %d (%d events by tau), unlabeled m = %d, black boxes K = %d\n\n",
               o$n_labeled, o$n_events_tau, o$n_unlabeled, o$n_blackboxes))
   stats::printCoefmat(x$table, digits = digits, P.values = TRUE, has.Pvalue = TRUE,

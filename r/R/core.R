@@ -156,16 +156,182 @@ pseudo_influence <- function(X, pred, beta, tau) {
   sweep(event_terms, 2, colMeans(event_terms)) - breslow_residual_integral(X, sets, jump)
 }
 
+# ---------------------------------------------------------------------------- Cox censoring weights
+
+# IPCW-tau score with weights 1 / G(t | X_i) from a Cox model for the censoring time given X,
+# fitted by the Breslow partial likelihood of the censorings before tau; mirrors
+# python/src/srppcox/_censoring.py. The weights differ across subjects at risk, so the
+# risk-set average is weighted as well, and the influence contributions include the
+# estimation of the censoring model (Lambda_C0 and gamma).
+
+MIN_G <- 1e-8
+
+fit_censoring <- function(X, time, event, tau, max_iter = 50L) {
+  n <- nrow(X)
+  p <- ncol(X)
+  grid <- sort(unique(time[time <= tau]))
+  K <- length(grid)
+  group <- ifelse(time <= tau, match(time, grid), K + 1L)
+  at_risk <- outer(time, grid, `>=`)
+  counted <- event & time <= tau
+  censored <- !event & time < tau
+  d_count <- tabulate(group[censored], nbins = K)
+  x_censored <- colSums(X[censored, , drop = FALSE])
+  pieces <- function(g) {
+    eta <- drop(X %*% g)
+    r <- exp(eta - max(eta))
+    a <- at_risk * r
+    s0 <- colSums(a)
+    list(r = r, s0 = s0, ebar = crossprod(a, X) / s0)
+  }
+  information <- function(pc) {
+    cc <- drop(at_risk %*% (d_count / pc$s0))
+    crossprod(X * (pc$r * cc), X) - crossprod(pc$ebar * d_count, pc$ebar)
+  }
+  gamma <- numeric(p)
+  converged <- FALSE
+  if (sum(d_count) > 0) {
+    for (iter in seq_len(max_iter)) {
+      pc <- pieces(gamma)
+      score <- x_censored - drop(crossprod(pc$ebar, d_count))
+      step <- solve(information(pc), score)
+      gamma <- gamma + step
+      if (max(abs(step)) < 1e-10) {
+        converged <- TRUE
+        break
+      }
+    }
+  }
+  pc <- pieces(gamma)
+  d_lambda <- d_count / pc$s0
+  lam_before <- c(0, cumsum(d_lambda))[seq_len(K)]
+  if (max(lam_before[pmin(group, K)] * pc$r) > -log(MIN_G)) {
+    stop("the fitted censoring survival G(t | X) of a subject at risk falls below 1e-8 ",
+         "before tau; reduce tau", call. = FALSE)
+  }
+  list(X = X, group = group, at_risk = at_risk, counted = counted, censored = censored,
+       gamma = gamma, r = pc$r, d_lambda = d_lambda, lam_before = lam_before,
+       information = information(pc) / n, converged = converged)
+}
+
+cox_target <- function(fit, beta) {
+  X <- fit$X
+  n <- nrow(X)
+  K <- length(fit$lam_before)
+  W <- exp(ifelse(fit$at_risk, outer(fit$r, fit$lam_before), 0))
+  eta <- drop(X %*% beta)
+  B0 <- fit$at_risk * W * exp(eta - max(eta))
+  s0 <- colSums(B0) / n
+  xbar <- crossprod(B0, X) / n / s0
+  rows <- which(fit$counted)
+  w_event <- numeric(n)
+  w_event[rows] <- W[cbind(rows, fit$group[rows])]
+  list(B0 = B0, s0 = s0, xbar = xbar, w_event = w_event, rows = rows,
+       dnw = group_sum(w_event[rows], fit$group[rows], K))
+}
+
+cox_fit_score <- function(fit, beta) {
+  t <- cox_target(fit, beta)
+  rows <- t$rows
+  resid <- fit$X[rows, , drop = FALSE] - t$xbar[fit$group[rows], , drop = FALSE]
+  colSums(resid * t$w_event[rows]) / nrow(fit$X)
+}
+
+cox_fit_derivative <- function(fit, beta) {
+  t <- cox_target(fit, beta)
+  X <- fit$X
+  n <- nrow(X)
+  second <- crossprod(X * drop(t$B0 %*% (t$dnw / t$s0)), X) / n
+  first <- crossprod(t$xbar * t$dnw, t$xbar)
+  d <- -(second - first) / n
+  (d + t(d)) / 2
+}
+
+cox_fit_influence <- function(fit, beta) {
+  t <- cox_target(fit, beta)
+  X <- fit$X
+  n <- nrow(X)
+  K <- length(t$s0)
+  g <- pmin(fit$group, K)
+  # known-weight part: event term minus Breslow compensator, dLambda* = (dnw / n) / s0
+  B <- sweep(t$B0, 2, t$dnw / n / t$s0, `*`)
+  own <- (X - t$xbar[g, , drop = FALSE]) * t$w_event
+  first <- own - (rowSums(B) * X - B %*% t$xbar)
+  r <- fit$r
+  lam <- fit$lam_before
+  rows <- t$rows
+  # kappa_C(t_m) = sum over later times of n^{-1} sum_j r_j (X_j - xbar_k) [w_j dN_j - B_jk]
+  q <- group_sum((r[rows] * t$w_event[rows]) *
+                   (X[rows, , drop = FALSE] - t$xbar[fit$group[rows], , drop = FALSE]),
+                 fit$group[rows], K)
+  Br <- B * r
+  q <- (q - (crossprod(Br, X) - colSums(Br) * t$xbar)) / n
+  kappa <- rev_cumsum(q) - q
+  A <- fit$at_risk * r
+  sc0 <- colSums(A) / n
+  ec <- crossprod(A, X) / n / sc0
+  dlc <- fit$d_lambda
+  jump <- kappa / sc0
+  second <- jump[g, , drop = FALSE] * fit$censored - r * (fit$at_risk %*% (dlc * jump))
+  u <- (X - ec[g, , drop = FALSE]) * fit$censored -
+    r * (drop(fit$at_risk %*% dlc) * X - fit$at_risk %*% (dlc * ec))
+  psi <- t(solve(fit$information, t(u)))
+  a_ev <- ifelse(fit$counted, lam[g] * r * t$w_event, 0)
+  h <- (crossprod((X - t$xbar[g, , drop = FALSE]) * a_ev, X) -
+          crossprod(r * drop(B %*% lam) * X - r * (sweep(B, 2, lam, `*`) %*% t$xbar), X)) / n
+  cc <- crossprod(kappa * dlc, ec)
+  first + second + psi %*% t(h - cc)
+}
+
+cox_ipcw_score <- function(X, time, event, beta, tau) {
+  cox_fit_score(fit_censoring(X, time, event, tau), beta)
+}
+
+cox_ipcw_derivative <- function(X, time, event, beta, tau) {
+  cox_fit_derivative(fit_censoring(X, time, event, tau), beta)
+}
+
+cox_ipcw_influence <- function(X, time, event, beta, tau) {
+  cox_fit_influence(fit_censoring(X, time, event, tau), beta)
+}
+
+# ---------------------------------------------------------------------------- target score
+
+# The censoring model is fitted once per data set and stored in d$censoring_fit.
+with_censoring_fit <- function(d) {
+  d$censoring_fit <- if (identical(d$censoring, "cox")) {
+    fit_censoring(d$X, d$time, d$event, d$tau)
+  } else {
+    NULL
+  }
+  d
+}
+
+target_score <- function(d, beta) {
+  if (identical(d$censoring, "cox")) return(cox_fit_score(d$censoring_fit, beta))
+  ipcw_score(d$X, d$time, d$event, beta, d$tau)
+}
+
+target_derivative <- function(d, beta) {
+  if (identical(d$censoring, "cox")) return(cox_fit_derivative(d$censoring_fit, beta))
+  ipcw_derivative(d$X, d$time, d$event, beta, d$tau)
+}
+
+target_influence <- function(d, beta) {
+  if (identical(d$censoring, "cox")) return(cox_fit_influence(d$censoring_fit, beta))
+  ipcw_influence(d$X, d$time, d$event, beta, d$tau)
+}
+
 # ---------------------------------------------------------------------------- data
 
-# d: list(X, time, event, pred, X_u, pred_u, tau); pred and pred_u are matrices (one column
-# per black box).
+# d: list(X, time, event, pred, X_u, pred_u, tau, censoring, censoring_fit); pred and pred_u
+# are matrices (one column per black box).
 subset_labeled <- function(d, rows) {
   d$X <- d$X[rows, , drop = FALSE]
   d$time <- d$time[rows]
   d$event <- d$event[rows]
   d$pred <- d$pred[rows, , drop = FALSE]
-  d
+  with_censoring_fit(d)
 }
 
 # ---------------------------------------------------------------------------- supervised
@@ -173,12 +339,12 @@ subset_labeled <- function(d, rows) {
 fit_supervised <- function(d, tol = 1e-7, max_iter = 1000L) {
   if (!any(d$event & d$time <= d$tau)) stop("no labeled event at or before tau", call. = FALSE)
   beta <- numeric(ncol(d$X))
-  value <- ipcw_score(d$X, d$time, d$event, beta, d$tau)
+  value <- target_score(d, beta)
   norm <- sqrt(sum(value^2))
   score_tolerance <- max(10 * tol, 1e-8)
   message <- "maximum Newton iterations reached"
   for (iter in seq_len(max_iter)) {
-    derivative <- ipcw_derivative(d$X, d$time, d$event, beta, d$tau)
+    derivative <- target_derivative(d, beta)
     step <- tryCatch(solve(derivative, value), error = function(e) NULL)
     if (is.null(step)) {
       message <- "singular score derivative"
@@ -187,7 +353,7 @@ fit_supervised <- function(d, tol = 1e-7, max_iter = 1000L) {
     size <- 1
     repeat {
       candidate <- beta - size * step
-      candidate_value <- ipcw_score(d$X, d$time, d$event, candidate, d$tau)
+      candidate_value <- target_score(d, candidate)
       candidate_norm <- sqrt(sum(candidate_value^2))
       if (candidate_norm < norm || size < 1e-8) break
       size <- size / 2
@@ -208,8 +374,8 @@ fit_supervised <- function(d, tol = 1e-7, max_iter = 1000L) {
 }
 
 supervised_vcov <- function(d, beta) {
-  influence <- ipcw_influence(d$X, d$time, d$event, beta, d$tau)
-  h <- ipcw_derivative(d$X, d$time, d$event, beta, d$tau)
+  influence <- target_influence(d, beta)
+  h <- target_derivative(d, beta)
   sandwich(h, centered_cov(influence), nrow(d$X))
 }
 
@@ -226,7 +392,7 @@ auxiliary_influences <- function(d, beta) {
 # W = (m / N) (Sigma_A^{-1} Gamma)^T from the labeled and unlabeled data in d.
 optimal_weight <- function(d, beta, unlabeled_fraction, rcond = 1e-12) {
   n <- nrow(d$X)
-  target <- ipcw_influence(d$X, d$time, d$event, beta, d$tau)
+  target <- target_influence(d, beta)
   auxiliary <- auxiliary_influences(d, beta)
   target_c <- sweep(target, 2, colMeans(target))
   sigma_a <- crossprod(sweep(auxiliary, 2, colMeans(auxiliary))) / nrow(auxiliary)
@@ -247,7 +413,7 @@ optimal_weight <- function(d, beta, unlabeled_fraction, rcond = 1e-12) {
 srpp_equation <- function(beta, d, fold_rows, weights) {
   n <- nrow(d$X)
   K <- ncol(d$pred)
-  total <- ipcw_score(d$X, d$time, d$event, beta, d$tau)
+  total <- target_score(d, beta)
   unlabeled <- lapply(seq_len(K), function(k) pseudo_score(d$X_u, d$pred_u[, k], beta, d$tau))
   for (f in seq_along(fold_rows)) {
     rows <- fold_rows[[f]]
@@ -260,7 +426,7 @@ srpp_equation <- function(beta, d, fold_rows, weights) {
 }
 
 solve_one_step <- function(eq, start, d) {
-  h <- ipcw_derivative(d$X, d$time, d$event, start, d$tau)
+  h <- target_derivative(d, start)
   beta <- start - solve(h, eq(start))
   if (!all(is.finite(beta))) stop("the one-step update is not finite", call. = FALSE)
   list(beta = beta, residual_norm = sqrt(sum(eq(beta)^2)), converged = TRUE,
@@ -289,7 +455,7 @@ solve_root <- function(eq, start, tol, max_iter) {
 srpp_vcov <- function(d, beta, fold_rows, weights, average_weight) {
   n <- nrow(d$X)
   m <- nrow(d$X_u)
-  target <- ipcw_influence(d$X, d$time, d$event, beta, d$tau)
+  target <- target_influence(d, beta)
   auxiliary <- auxiliary_influences(d, beta)
   aux_l <- auxiliary[seq_len(n), , drop = FALSE]
   aux_u <- auxiliary[n + seq_len(m), , drop = FALSE]
@@ -301,6 +467,6 @@ srpp_vcov <- function(d, beta, fold_rows, weights, average_weight) {
   }
   zeta_u <- aux_u %*% t(average_weight)
   v_g <- centered_cov(zeta_l) + (n / m) * centered_cov(zeta_u)
-  h <- ipcw_derivative(d$X, d$time, d$event, beta, d$tau)
+  h <- target_derivative(d, beta)
   sandwich(h, v_g, n)
 }

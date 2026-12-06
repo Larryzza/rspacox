@@ -46,6 +46,7 @@ class SRPPCoxResult:
     tau: float
     crossfit: bool
     n_folds: int
+    censoring: str
     solver: str
     converged: bool
     residual_norm: float
@@ -84,8 +85,10 @@ class SRPPCoxResult:
         t = self.table()
         width = max(8, *(len(name) for name in self.names))
         cf = f"{self.n_folds}-fold cross-fitting" if self.crossfit else "no cross-fitting"
+        weights = "Cox model for censoring given X" if self.censoring == "cox" else "Kaplan-Meier"
         lines = [
-            f"SRPP-Cox (IPCW Cox truncated at tau = {self.tau:g}; {cf}; solver {self.solver})",
+            f"SRPP-Cox (IPCW Cox truncated at tau = {self.tau:g}; censoring weights: {weights}; "
+            f"{cf}; solver {self.solver})",
             f"labeled n = {self.n_labeled} ({self.n_events_tau} events by tau), "
             f"unlabeled m = {self.n_unlabeled}, black boxes K = {self.n_blackboxes}",
             "",
@@ -112,6 +115,7 @@ def srppcox(
     pred_unlabeled: ArrayLike,
     *,
     tau: float,
+    censoring: str = "km",
     crossfit: bool = False,
     n_folds: int = 5,
     folds: ArrayLike | None = None,
@@ -138,6 +142,13 @@ def srppcox(
         unlabeled subjects.
     tau
         Truncation time: events and pseudo events after ``tau`` are not counted.
+    censoring
+        How the inverse probability of censoring weights are estimated: ``"km"`` (reverse
+        Kaplan--Meier, for censoring independent of the event time and of ``X``) or ``"cox"``
+        (a Cox model for the censoring time given ``X``, for censoring that depends on ``X``;
+        requires the censoring time to be independent of the event time given ``X``). With
+        ``"cox"`` the risk sets are weighted as well and the variance accounts for estimating
+        the censoring model.
     crossfit
         Estimate the weight applied to each labeled fold without that fold.
     n_folds, folds, seed
@@ -153,7 +164,9 @@ def srppcox(
     """
 
     names = _column_names(X, "x")
-    d = _validated_data(X, time, event, pred, X_unlabeled, pred_unlabeled, tau)
+    if censoring not in _core.CENSORING:
+        raise ValueError(f"censoring must be one of {_core.CENSORING}")
+    d = _validated_data(X, time, event, pred, X_unlabeled, pred_unlabeled, tau, censoring)
     if len(names) != d.X.shape[1]:
         names = tuple(f"x{j + 1}" for j in range(d.X.shape[1]))
     if solver not in SOLVERS:
@@ -199,7 +212,8 @@ def srppcox(
         coef=sol.beta, vcov=vcov, names=names,
         supervised=SupervisedResult(coef=beta_sup, vcov=vcov_sup),
         weight_matrix=average_weight, fold_weight_matrices=weights, folds=labels,
-        tau=d.tau, crossfit=crossfit, n_folds=len(fold_rows) if crossfit else 1, solver=solver,
+        tau=d.tau, crossfit=crossfit, n_folds=len(fold_rows) if crossfit else 1, censoring=censoring,
+        solver=solver,
         converged=sol.converged, residual_norm=sol.residual_norm, message=sol.message,
         n_labeled=d.n, n_unlabeled=d.m, n_events_tau=int(np.sum(d.event & (d.time <= d.tau))),
         n_blackboxes=d.k,
@@ -249,7 +263,7 @@ def _matrix(value, name: str, rows: int | None = None, *,
     return array
 
 
-def _validated_data(X, time, event, pred, X_u, pred_u, tau) -> _core.Data:
+def _validated_data(X, time, event, pred, X_u, pred_u, tau, censoring="km") -> _core.Data:
     X = _matrix(X, "X")
     n, p = X.shape
     time = np.asarray(time, dtype=float)
@@ -269,7 +283,7 @@ def _validated_data(X, time, event, pred, X_u, pred_u, tau) -> _core.Data:
     if not np.isfinite(tau) or tau <= 0:
         raise ValueError("tau must be positive and finite")
     return _core.Data(X=X, time=time, event=event_raw.astype(bool), pred=pred, X_u=X_u,
-                      pred_u=pred_u, tau=tau)
+                      pred_u=pred_u, tau=tau, censoring=censoring)
 
 
 def _fold_rows(n: int, crossfit: bool, n_folds: int, folds, seed):

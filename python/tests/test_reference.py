@@ -10,10 +10,12 @@ import numpy as np
 import pytest
 
 from srppcox import srppcox
+from srppcox._censoring import cox_ipcw_derivative, cox_ipcw_score
 from srppcox._scores import ipcw_derivative, ipcw_score, pseudo_score
 
 REFERENCE = Path(__file__).resolve().parents[2] / "shared" / "reference"
-DATASETS = ("basic", "two_boxes_ties", "small")
+DATASETS = ("basic", "two_boxes_ties", "small", "dependent_censoring")
+CENSORING = ("km", "cox")
 CASES = ("nocf_one_step", "nocf_root", "cf5_one_step", "cf5_root")
 CLOSED_FORM = dict(rtol=1e-8, atol=1e-10)
 ROOT = dict(rtol=1e-6, atol=1e-8)
@@ -46,17 +48,24 @@ def reference(request):
     return _load(request.param)
 
 
-def _fit(ref, data, folds, case):
-    spec = ref["cases"][case]
-    return srppcox(**data, tau=ref["tau"], crossfit=spec["crossfit"],
+def _block(ref, censoring):
+    """The reference fits with Kaplan-Meier (top level) or Cox-model censoring weights."""
+
+    return ref if censoring == "km" else ref["censoring_cox"]
+
+
+def _fit(ref, data, folds, case, censoring="km"):
+    spec = _block(ref, censoring)["cases"][case]
+    return srppcox(**data, tau=ref["tau"], censoring=censoring, crossfit=spec["crossfit"],
                    folds=folds if spec["crossfit"] else None, solver=spec["solver"])
 
 
+@pytest.mark.parametrize("censoring", CENSORING)
 @pytest.mark.parametrize("case", CASES)
-def test_estimates(reference, case):
+def test_estimates(reference, case, censoring):
     ref, data, folds = reference
-    spec = ref["cases"][case]
-    fit = _fit(ref, data, folds, case)
+    spec = _block(ref, censoring)["cases"][case]
+    fit = _fit(ref, data, folds, case, censoring)
     tol = ROOT if spec["solver"] == "root" else CLOSED_FORM
     assert fit.converged
     np.testing.assert_allclose(fit.coef, spec["coef"], **tol)
@@ -74,12 +83,32 @@ def test_estimates(reference, case):
         np.testing.assert_allclose(detail["fold_gamma"][f], spec["fold_gamma"][f], **CLOSED_FORM)
 
 
-def test_supervised(reference):
+@pytest.mark.parametrize("censoring", CENSORING)
+def test_supervised(reference, censoring):
     ref, data, folds = reference
-    fit = _fit(ref, data, folds, "nocf_one_step")
-    np.testing.assert_allclose(fit.supervised.coef, ref["supervised"]["coef"], **CLOSED_FORM)
-    np.testing.assert_allclose(fit.supervised.vcov, ref["supervised"]["vcov"], **CLOSED_FORM)
+    block = _block(ref, censoring)
+    fit = _fit(ref, data, folds, "nocf_one_step", censoring)
+    np.testing.assert_allclose(fit.supervised.coef, block["supervised"]["coef"], **CLOSED_FORM)
+    np.testing.assert_allclose(fit.supervised.vcov, block["supervised"]["vcov"], **CLOSED_FORM)
     assert fit.n_events_tau == ref["n_events_tau_labeled"]
+    assert fit.censoring == censoring
+
+
+def test_cox_target_components_at_supervised(reference):
+    ref, data, _ = reference
+    comp = ref["censoring_cox"]["components_at_supervised"]
+    beta = np.asarray(comp["beta"])
+    X, time, event = data["X"], data["time"], data["event"].astype(bool)
+    np.testing.assert_allclose(cox_ipcw_score(X, time, event, beta, ref["tau"]), comp["target_score"],
+                               rtol=1e-8, atol=1e-12)
+    np.testing.assert_allclose(cox_ipcw_derivative(X, time, event, beta, ref["tau"]),
+                               comp["target_derivative"], **CLOSED_FORM)
+
+
+def test_censoring_argument_is_checked(reference):
+    ref, data, _ = reference
+    with pytest.raises(ValueError, match="censoring"):
+        srppcox(**data, tau=ref["tau"], censoring="weibull")
 
 
 def test_components_at_supervised(reference):

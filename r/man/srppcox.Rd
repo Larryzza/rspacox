@@ -10,6 +10,7 @@ srppcox(
   unlabeled,
   pred,
   tau,
+  censoring = c("km", "cox"),
   crossfit = FALSE,
   n_folds = 5L,
   folds = NULL,
@@ -29,6 +30,13 @@ srppcox(
 \item{pred}{Names of the predicted-time columns, one per black box.}
 
 \item{tau}{Truncation time: events and pseudo events after \code{tau} are not counted.}
+
+\item{censoring}{How the inverse probability of censoring weights are estimated: \code{"km"}
+(reverse Kaplan-Meier, for censoring independent of the event time and of the
+covariates) or \code{"cox"} (a Cox model for the censoring time given the covariates, for
+censoring that depends on them; requires the censoring time to be independent of the
+event time given the covariates). With \code{"cox"} the risk sets are weighted as well and
+the variance accounts for estimating the censoring model.}
 
 \item{crossfit}{Estimate the weight applied to each labeled fold without that fold.}
 

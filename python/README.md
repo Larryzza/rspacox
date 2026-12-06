@@ -35,7 +35,11 @@ convert risk scores or linear predictors to times first.
 
 Options: `crossfit=True` (with `n_folds`, `seed`, or `folds`) estimates the weight applied
 to each labeled fold without that fold; `solver="root"` solves the estimating equation
-instead of taking one Newton step from the labeled-only estimate.
+instead of taking one Newton step from the labeled-only estimate; `censoring="cox"` takes
+the censoring weights from a Cox model for the censoring time given `X` instead of the
+reverse Kaplan-Meier estimator (`censoring="km"`, the default), for censoring that depends
+on the covariates. It requires the censoring time to be independent of the event time given
+`X`, and the variance accounts for estimating the censoring model.
 
 A worked example with simulated data, from training a prediction model to reading the output,
 is in [`examples/getting_started.ipynb`](examples/getting_started.ipynb).
