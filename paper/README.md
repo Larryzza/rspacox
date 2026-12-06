@@ -34,13 +34,11 @@ error, and replicates 1-20 are identical to the first 20 of the full run.
 | Output (`results/simulation/`) | Paper |
 |---|---|
 | `summary/table1.tex` | Table 1 |
-| `figures/figure1_estimates.pdf` | Fig. 1 |
-| `figures/figure2_coverage.pdf` | Fig. 2 |
-| `figures/figure3_mse.pdf` | Fig. 3 |
+| `figures/figure1_setting1.pdf` ... `figures/figure4_setting4.pdf` | Figs 1-4 (Settings 1-4) |
+| `figures/figure5_coverage.pdf` | Fig. 5 |
 | `summary/table_s1.tex` | Table S1 |
 | `figures/figureS1_coverage_25.pdf`, `figures/figureS2_coverage_50.pdf` | Figs S1 and S2 |
 | `summary/table_s2.tex` | Table S2 (Setting 4) |
-| `figures/figureS3_setting4_estimates.pdf`, `figureS4_setting4_mse.pdf`, `figureS5_setting4_coverage.pdf` | Figs S3-S5 |
 | `summary/root_vs_onestep.csv`, `summary/root_failures.csv` | Section S7, root of the estimating equation |
 | `summary/metrics.csv` (all groups) | bias, coverage and standard errors quoted in the text |
 
