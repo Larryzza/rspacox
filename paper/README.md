@@ -78,14 +78,19 @@ a few minutes per setting the first time.
 WORKERS=8 ./run_nhanes.sh
 ```
 
-downloads the public NHANES files, builds the analysis pool, runs the 500 splits of Analyses A
-and B and writes Table 2. The steps can also be run separately:
+downloads the public NHANES files, builds the analysis pool, fits the Cox model for the
+censoring time given X, runs the 500 splits of Analyses A and B with censoring weights from
+that model (the paper's analysis) and with reverse Kaplan-Meier weights, and writes Table 2
+and the comparison table of the Supplementary Material. The steps can also be run separately:
 
 ```bash
 python nhanes/download.py
 python nhanes/cohort.py
+python nhanes/censoring.py
 python nhanes/run.py --analysis A --workers 8
 python nhanes/run.py --analysis B --workers 8
+python nhanes/run.py --analysis A --workers 8 --censoring km
+python nhanes/run.py --analysis B --workers 8 --censoring km
 python nhanes/summarize.py
 ```
 
@@ -98,8 +103,10 @@ and the number of participants without linked outcomes (8,233).
 
 | Output (`results/nhanes/`) | Paper |
 |---|---|
+| `censoring.csv` (and the printed likelihood ratio tests) | censoring diagnostic, Section 4 |
 | `table2.tex` | Table 2 |
 | `metrics.csv` | bias, mean squared errors and their ratios, by coefficient |
+| `table_km.tex`, `metrics_km.csv` | Cox-model and Kaplan-Meier censoring weights compared, Supplementary Material |
 
 ### Predictions of the language models
 
@@ -125,10 +132,12 @@ predictions differ somewhat from those of the paper.
 | `nhanes/download.py` | public NHANES files |
 | `nhanes/cohort.py` | analysis pool: covariates, harmonization across cycles, outcome |
 | `nhanes/llm.py` | prompts, requests to the language models, parsing of the replies |
+| `nhanes/censoring.py` | Cox model for the censoring time given X |
 | `nhanes/run.py` | auxiliary event times from the predictions; splits and fits |
-| `nhanes/summarize.py` | metrics and Table 2 |
+| `nhanes/summarize.py` | metrics, Table 2 and the Kaplan-Meier comparison |
 
-A split takes about 0.6 seconds on one core, so both analyses take about ten minutes.
+A split takes about 0.6 seconds on one core, so both analyses take about ten minutes for each
+choice of censoring weights.
 
 The analysis uses the public-use NHANES files and Linked Mortality Files of the National Center
 for Health Statistics, whose data use restrictions forbid any attempt to identify participants.

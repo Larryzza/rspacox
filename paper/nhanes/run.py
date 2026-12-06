@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Repeated splits of the NHANES analysis pool (Section 4).
 
-    python nhanes/run.py --analysis A --splits 500 --workers 8
+    python nhanes/run.py --analysis A --splits 500 --workers 8 [--censoring km]
 
 Analysis A has age in X, Analysis B only in Z. X holds the five risk factors (and age in
 Analysis A), each winsorized at its 0.5th and 99.5th percentiles in the pool and standardized,
-and the indicator of female sex. The target is the IPCW Cox score truncated at tau = 10 years.
+and the indicator of female sex. The target is the IPCW Cox score truncated at tau = 10 years, with
+censoring weights from a Cox model for the censoring time given X (``--censoring cox``, the paper's
+analysis) or from the reverse Kaplan-Meier estimator (``--censoring km``, the comparison table of the
+Supplementary Material).
 
 Each split labels a random 20% of the pool and masks the outcomes of the rest, the unlabelled
 sample. Estimators: ``labelled`` (labelled-only), SRPP-Cox (one-step) with ``luna``, ``nano`` and
@@ -13,8 +16,8 @@ sample. Estimators: ``labelled`` (labelled-only), SRPP-Cox (one-step) with ``lun
 ``luna_outcome`` (Luna given the observed outcome). The splits are numbered 0-499; split -1 is
 ``full_pool``, the labelled-only estimator on the whole pool, the reference.
 
-Writes ``results/nhanes/fits_<analysis>.csv``, one row per split, method and coefficient. An
-interrupted run resumes from the last complete split.
+Writes ``results/nhanes/fits_<analysis>.csv`` (``fits_<analysis>_km.csv`` with ``--censoring km``), one
+row per split, method and coefficient. An interrupted run resumes from the last complete split.
 """
 
 from __future__ import annotations
@@ -117,8 +120,12 @@ def load(analysis: str) -> dict:
 _DATA: dict = {}
 
 
-def _init(analysis: str) -> None:
-    _DATA.update(load(analysis), analysis=analysis)
+def _init(analysis: str, censoring: str) -> None:
+    _DATA.update(load(analysis), analysis=analysis, censoring=censoring)
+
+
+def _data(*args) -> _core.Data:
+    return _core.Data(*args, TAU, _DATA["censoring"])
 
 
 def _labelled(d: _core.Data):
@@ -129,7 +136,8 @@ def _labelled(d: _core.Data):
 
 
 def _srpp(d: _core.Data):
-    fit = srppcox.srppcox(d.X, d.time, d.event.astype(int), d.pred, d.X_u, d.pred_u, tau=TAU)
+    fit = srppcox.srppcox(d.X, d.time, d.event.astype(int), d.pred, d.X_u, d.pred_u, tau=TAU,
+                          censoring=d.censoring)
     if not fit.converged:
         raise RuntimeError(fit.message)
     return fit.coef, fit.se
@@ -151,14 +159,14 @@ def run_split(split: int) -> list[dict]:
     X, time, event, pred = _DATA["X"], _DATA["time"], _DATA["event"], _DATA["pred"]
     n = len(X)
     if split == -1:
-        return _rows(-1, "full_pool", _labelled, _core.Data(X, time, event, pred[:, :1], X[:0], pred[:0, :1], TAU))
+        return _rows(-1, "full_pool", _labelled, _data(X, time, event, pred[:, :1], X[:0], pred[:0, :1]))
     order = np.random.default_rng([SEED, 0, split]).permutation(n)
     n_lab = int(round(LABELLED_SHARE * n))
     lab, unl = np.sort(order[:n_lab]), np.sort(order[n_lab:])
     rows = []
     for method, columns in (("labelled", None), *RULES.items()):
         c = list(columns or (0,))
-        d = _core.Data(X[lab], time[lab], event[lab], pred[np.ix_(lab, c)], X[unl], pred[np.ix_(unl, c)], TAU)
+        d = _data(X[lab], time[lab], event[lab], pred[np.ix_(lab, c)], X[unl], pred[np.ix_(unl, c)])
         rows += _rows(split, method, _labelled if columns is None else _srpp, d)
     return rows
 
@@ -177,15 +185,18 @@ def main(argv=None) -> int:
     parser.add_argument("--splits", type=int, default=500)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--output-dir", type=Path, default=RESULTS)
+    parser.add_argument("--censoring", choices=("cox", "km"), default="cox",
+                        help="censoring weights: Cox model given X (default, the paper) or Kaplan-Meier")
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    path = args.output_dir / f"fits_{args.analysis}.csv"
+    path = args.output_dir / f"fits_{args.analysis}{'_km' if args.censoring == 'km' else ''}.csv"
     done = _done(path, len(RISK_FACTORS) + (2 if args.analysis == "A" else 1))
     todo = [s for s in range(-1, args.splits) if s not in done]
-    print(f"[analysis {args.analysis}] {len(todo)} splits to run (and the full pool)", flush=True)
+    print(f"[analysis {args.analysis}, {args.censoring} weights] {len(todo)} splits to run (and the full pool)",
+          flush=True)
     new = not path.exists()
     with path.open("a", newline="") as handle, ProcessPoolExecutor(
-            args.workers, initializer=_init, initargs=(args.analysis,)) as pool:
+            args.workers, initializer=_init, initargs=(args.analysis, args.censoring)) as pool:
         writer = csv.DictWriter(handle, fieldnames=FIELDS)
         if new:
             writer.writeheader()

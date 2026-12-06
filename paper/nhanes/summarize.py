@@ -3,14 +3,18 @@
 
     python nhanes/summarize.py [--results DIR]
 
-Reads ``results/nhanes/fits_A.csv`` and ``fits_B.csv`` and writes, in ``results/nhanes/``:
+Reads ``results/nhanes/fits_A.csv`` and ``fits_B.csv`` (censoring weights from a Cox model given X,
+the paper's analysis) and, when present, ``fits_A_km.csv`` and ``fits_B_km.csv`` (reverse
+Kaplan-Meier weights), and writes, in ``results/nhanes/``:
 
 - ``metrics.csv``: for every analysis, method and coefficient, the number of splits, the full-pool
   reference estimate, the mean estimate, the bias over the empirical standard deviation, the mean
   squared error around the reference and its ratio to that of the labelled-only estimator
   (MSE_L / MSE), and the mean estimated standard error over the empirical standard deviation;
 - ``table2.tex``: the median and range over the coefficients of the mean squared error ratio
-  (Table 2).
+  (Table 2);
+- ``metrics_km.csv`` and ``table_km.tex``: the same with Kaplan-Meier weights, and the table of the
+  Supplementary Material that sets the two weights side by side.
 """
 
 from __future__ import annotations
@@ -46,6 +50,26 @@ def metrics(fits: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _cell(m: pd.DataFrame, analysis: str, method: str) -> str:
+    r = m[(m.analysis == analysis) & (m.method == method)].mse_ratio
+    return f"${r.median():.3f}$ (${r.min():.3f}$--${r.max():.3f}$)"
+
+
+KM_LABELS = {"luna": "Luna", "nano": "nano", "luna_nano": "Luna $+$ nano",
+             "followup": "Observed follow-up time", "luna_outcome": "Luna given the observed outcome"}
+
+
+def table_km(cox: pd.DataFrame, km: pd.DataFrame) -> str:
+    lines = []
+    for analysis in HEADINGS:
+        if lines:
+            lines.append("\\addlinespace")
+        lines.append(f"\\multicolumn{{3}}{{@{{}}l}}{{\\emph{{Analysis {analysis}}}}} \\\\")
+        for method, label in KM_LABELS.items():
+            lines.append(f"\\quad {label} & {_cell(cox, analysis, method)} & {_cell(km, analysis, method)} \\\\")
+    return "\n".join(lines) + "\n"
+
+
 def table2(m: pd.DataFrame) -> str:
     lines = []
     for analysis, heading in HEADINGS.items():
@@ -63,11 +87,18 @@ def main(argv=None) -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--results", type=Path, default=RESULTS)
     args = parser.parse_args(argv)
-    parts = [metrics(pd.read_csv(args.results / f"fits_{a}.csv")).assign(analysis=a) for a in HEADINGS]
-    m = pd.concat(parts, ignore_index=True)
-    m = m[["analysis", *m.columns[:-1]]]
+    def all_metrics(suffix: str) -> pd.DataFrame:
+        parts = [metrics(pd.read_csv(args.results / f"fits_{a}{suffix}.csv")).assign(analysis=a) for a in HEADINGS]
+        m = pd.concat(parts, ignore_index=True)
+        return m[["analysis", *m.columns[:-1]]]
+
+    m = all_metrics("")
     m.to_csv(args.results / "metrics.csv", index=False)
     (args.results / "table2.tex").write_text(table2(m))
+    if all((args.results / f"fits_{a}_km.csv").exists() for a in HEADINGS):
+        km = all_metrics("_km")
+        km.to_csv(args.results / "metrics_km.csv", index=False)
+        (args.results / "table_km.tex").write_text(table_km(m, km))
     for a in HEADINGS:
         s = m[m.analysis == a]
         print(f"analysis {a}: {s.splits.min()} splits, max |bias| / sd {s.bias_over_sd.abs().max():.3f}")
