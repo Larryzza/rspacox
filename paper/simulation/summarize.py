@@ -6,19 +6,18 @@
 Reads ``results/simulation/<setting>_n<n>.csv`` and ``references_<setting>.json`` and writes,
 in ``results/simulation/summary/``:
 
-- ``targets.csv``, ``table1.tex``: partial-likelihood limits and beta_tau^* (Table 1);
+- ``targets.csv``, ``table1.tex``: partial-likelihood limits and beta_tau^*, Settings 1-4 (Table 1);
 - ``metrics.csv``: for every method group, setting, n, m, censoring level, coefficient and
   method, the number of replicates, mean estimate, bias over the empirical standard deviation,
   mean squared error around beta_tau^* and its ratio to that of the labelled-only estimator,
   coverage of beta_tau^*, and mean estimated standard error over the empirical standard
   deviation;
-- ``table_s1.tex``, ``table_s2.tex``: mean squared error ratios of SRPP-Cox in Settings 1-3
-  and 4 (Tables S1 and S2);
+- ``table_s1.tex``: mean squared error ratios of SRPP-Cox in Settings 1-4 (Table S2);
 - ``root_vs_onestep.csv``: root and one-step solutions compared on the same replicates
-  (Section S7), with the root's failures in ``root_failures.csv``.
+  (Section S8), with the root's failures in ``root_failures.csv``.
 
 Method groups: ``srpp`` (labelled-only and SRPP-Cox, one-step, on the replicates where every
-method of the group converged) gives the figures and Tables S1 and S2; ``root`` the root
+method of the group converged) gives the figures and Table S2; ``root`` the root
 solutions, each method on the replicates where it converged.
 """
 
@@ -114,7 +113,7 @@ def _num(x: float) -> str:
 
 def table1(t: pd.DataFrame) -> str:
     lines = []
-    for k, setting in enumerate(("s1", "s2", "s3"), start=1):
+    for k, setting in enumerate(SETTINGS, start=1):
         for coefficient in ("X1", "X2"):
             r = t[(t.setting == setting) & (t.coefficient == coefficient)].iloc[0]
             lead = f"{k} & " if coefficient == "X1" else "& "
@@ -177,12 +176,11 @@ def main(argv=None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     t = targets(refs)
     t.to_csv(out / "targets.csv", index=False)
-    if all(s in refs for s in ("s1", "s2", "s3")):
+    if all(s in refs for s in SETTINGS):
         (out / "table1.tex").write_text(table1(t))
     m = all_metrics(data)
     m.to_csv(out / "metrics.csv", index=False)
-    for name, settings in (("table_s1", ("s1", "s2", "s3")), ("table_s2", ("s4",))):
-        (out / f"{name}.tex").write_text(mse_table(m, settings))
+    (out / "table_s1.tex").write_text(mse_table(m, SETTINGS))
     if (data.method.str.startswith("srpp_root")).any():
         comparison, failures = root_vs_onestep(data, m)
         comparison.to_csv(out / "root_vs_onestep.csv", index=False)

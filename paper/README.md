@@ -12,7 +12,7 @@ python -m pip install -e ../python
 python -m pip install -r requirements.txt
 ```
 
-## Simulations (Section 3 and Sections S7, S9 and S10 of the Supplementary Material)
+## Simulations (Section 3 and Sections S8 and S10 of the Supplementary Material)
 
 ```bash
 WORKERS=8 ./run_simulations.sh
@@ -36,10 +36,9 @@ error, and replicates 1-20 are identical to the first 20 of the full run.
 | `summary/table1.tex` | Table 1 |
 | `figures/figure1_setting1.pdf` ... `figures/figure4_setting4.pdf` | Figs 1-4 (Settings 1-4) |
 | `figures/figure5_coverage.pdf` | Fig. 5 |
-| `summary/table_s1.tex` | Table S1 |
+| `summary/table_s1.tex` | Table S2 (Settings 1-4) |
 | `figures/figureS1_coverage_25.pdf`, `figures/figureS2_coverage_50.pdf` | Figs S1 and S2 |
-| `summary/table_s2.tex` | Table S2 (Setting 4) |
-| `summary/root_vs_onestep.csv`, `summary/root_failures.csv` | Section S7, root of the estimating equation |
+| `summary/root_vs_onestep.csv`, `summary/root_failures.csv` | Section S8, root of the estimating equation |
 | `summary/metrics.csv` (all groups) | bias, coverage and standard errors quoted in the text |
 
 `summary/metrics.csv` has one row per method group, setting, labelled size `n`, unlabelled
