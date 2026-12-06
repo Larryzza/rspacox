@@ -12,13 +12,13 @@ in ``results/simulation/summary/``:
   mean squared error around beta_tau^* and its ratio to that of the labelled-only estimator,
   coverage of beta_tau^*, and mean estimated standard error over the empirical standard
   deviation;
-- ``table_s1.tex``, ``table_s2.tex``, ``table_s3.tex``: mean squared error ratios of SRPP-Cox
-  in Settings 1-3, 4 and 5 (Tables S1-S3);
+- ``table_s1.tex``, ``table_s2.tex``: mean squared error ratios of SRPP-Cox in Settings 1-3
+  and 4 (Tables S1 and S2);
 - ``root_vs_onestep.csv``: root and one-step solutions compared on the same replicates
   (Section S7), with the root's failures in ``root_failures.csv``.
 
 Method groups: ``srpp`` (labelled-only and SRPP-Cox, one-step, on the replicates where every
-method of the group converged) gives the figures and Tables S1-S3; ``root`` the root
+method of the group converged) gives the figures and Tables S1 and S2; ``root`` the root
 solutions, each method on the replicates where it converged.
 """
 
@@ -36,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from design import CRITICAL_95  # noqa: E402
 
 RESULTS = Path(__file__).resolve().parents[1] / "results" / "simulation"
-SETTINGS = ("s1", "s2", "s3", "s4", "s5")
+SETTINGS = ("s1", "s2", "s3", "s4")
 RULES = ("rule1", "rule2", "joint")
 SRPP = ("labelled", *(f"srpp_{r}" for r in RULES))
 ROOT = ("labelled", *(f"srpp_root_{r}" for r in RULES))
@@ -181,8 +181,7 @@ def main(argv=None) -> int:
         (out / "table1.tex").write_text(table1(t))
     m = all_metrics(data)
     m.to_csv(out / "metrics.csv", index=False)
-    for name, settings in (("table_s1", ("s1", "s2", "s3")), ("table_s2", ("s4",)),
-                           ("table_s3", ("s5",))):
+    for name, settings in (("table_s1", ("s1", "s2", "s3")), ("table_s2", ("s4",))):
         (out / f"{name}.tex").write_text(mse_table(m, settings))
     if (data.method.str.startswith("srpp_root")).any():
         comparison, failures = root_vs_onestep(data, m)

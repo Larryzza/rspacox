@@ -8,6 +8,8 @@ censoring level, method and coefficient) and, once per setting,
 ``results/simulation/references_<setting>.json`` (tau, beta_tau^*, the censoring hazards and
 the partial-likelihood limits). An interrupted run resumes from the last complete
 replicate. ``--methods`` restricts the run to some of the methods in ``methods.METHODS``.
+``--surrogate-sd s1,s2`` replaces the noise SDs of Z1 and Z2 in Settings 1 and 2 (use it with
+``--output-dir``; the reference values do not depend on Z).
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import csv
+import dataclasses
 import json
 from pathlib import Path
 import sys
@@ -47,8 +50,10 @@ def references(setting: str, directory: Path = RESULTS) -> dict:
 _STATE: dict = {}
 
 
-def _init(setting: str, refs: dict, method_names: list[str]) -> None:
+def _init(setting: str, refs: dict, method_names: list[str], surrogate_sd=None) -> None:
     dgp = design.SETTINGS[setting]
+    if surrogate_sd is not None:
+        dgp = dataclasses.replace(dgp, surrogate_sd=tuple(surrogate_sd))
     _STATE.update(dgp=dgp, rules=design.train_rules(dgp), refs=refs, methods=method_names)
 
 
@@ -109,11 +114,19 @@ def main(argv=None) -> int:
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--methods", default=",".join(methods.METHODS))
     parser.add_argument("--output-dir", type=Path, default=RESULTS)
+    parser.add_argument("--surrogate-sd", type=lambda v: tuple(float(x) for x in v.split(",")),
+                        default=None, help="noise SDs of Z1,Z2 (Settings 1 and 2 only)")
     args = parser.parse_args(argv)
     names = [m for m in args.methods.split(",") if m]
     unknown = sorted(set(names) - set(methods.METHODS))
     if unknown:
         parser.error(f"unknown methods {unknown}")
+    if args.surrogate_sd is not None:
+        if design.SETTINGS[args.setting].design not in ("correct", "time_varying") \
+                or len(args.surrogate_sd) != 2:
+            parser.error("--surrogate-sd takes two values and applies to Settings 1 and 2")
+        if args.output_dir.resolve() == RESULTS.resolve():
+            parser.error("--surrogate-sd needs an --output-dir other than results/simulation")
 
     refs = references(args.setting, args.output_dir)
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -126,7 +139,7 @@ def main(argv=None) -> int:
     new = not path.exists()
     with path.open("a", newline="") as handle, ProcessPoolExecutor(
             max_workers=args.workers, initializer=_init,
-            initargs=(args.setting, refs, names)) as pool:
+            initargs=(args.setting, refs, names, args.surrogate_sd)) as pool:
         writer = csv.DictWriter(handle, fieldnames=FIELDS)
         if new:
             writer.writeheader()

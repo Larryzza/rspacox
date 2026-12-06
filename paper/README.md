@@ -39,7 +39,7 @@ error, and replicates 1-20 are identical to the first 20 of the full run.
 | `figures/figure3_mse.pdf` | Fig. 3 |
 | `summary/table_s1.tex` | Table S1 |
 | `figures/figureS1_coverage_25.pdf`, `figures/figureS2_coverage_50.pdf` | Figs S1 and S2 |
-| `summary/table_s2.tex`, `summary/table_s3.tex` | Tables S2 and S3 (Settings 4 and 5) |
+| `summary/table_s2.tex` | Table S2 (Setting 4) |
 | `figures/figureS3_setting4_estimates.pdf`, `figureS4_setting4_mse.pdf`, `figureS5_setting4_coverage.pdf` | Figs S3-S5 |
 | `summary/root_vs_onestep.csv`, `summary/root_failures.csv` | Section S7, root of the estimating equation |
 | `summary/metrics.csv` (all groups) | bias, coverage and standard errors quoted in the text |
@@ -60,7 +60,7 @@ Wald interval, and mean estimated standard error over the empirical standard dev
 | `simulation/summarize.py` | metrics and tables |
 | `simulation/figures.py` | figures |
 
-Settings `s1`-`s5` are Settings 1-5 of the paper. Each replicate draws a cohort of 3,500
+Settings `s1`-`s4` are Settings 1-4 of the paper. Each replicate draws a cohort of 3,500
 subjects, of which `n` are labelled and the first `m` of the rest unlabelled, at 25% and 50%
 exponential censoring of the labelled subjects. The prediction rules are Cox models fitted
 once to an uncensored training cohort of 20,000 subjects. The reference values use four
@@ -70,7 +70,7 @@ are computed only once.
 ### Run time
 
 On one core a replicate takes about 0.2 seconds (all methods, both unlabelled sizes and
-censoring levels). The full run, ten setting-size combinations of 2,000 replicates, takes
+censoring levels). The full run, eight setting-size combinations of 2,000 replicates, takes
 about one core-hour, or ten minutes with 8 workers. Computing the reference values takes
 a few minutes per setting the first time.
 

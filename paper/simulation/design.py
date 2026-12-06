@@ -4,15 +4,16 @@ Settings (Section 3 and Section S10 of the paper). X = (X1, X2) are the covariat
 working Cox model; Z = (Z1, Z2) are available to the prediction rules only.
 
 - Setting 1 (``s1``, correctly specified): X1 ~ Bernoulli(0.5), X2 ~ N(0, 1),
-  lambda(t | X) = lambda0 exp(X beta); Zj = log T + mu_j + sigma_j e_j.
-- Setting 2 (``s2``, time-varying effect): as Setting 1, but the X1 coefficient changes
-  from beta1 to ``late_beta1`` at ``change_time``.
+  lambda(t | X) = lambda0 exp(X beta); Zj = log T + mu_j + sigma_j e_j with
+  (sigma_1, sigma_2) = (0.5, 100), so Z2 carries almost no information and rule 2 is close to
+  a rule based on X alone.
+- Setting 2 (``s2``, time-varying effect): as Setting 1, but with (sigma_1, sigma_2) = (0.5, 1)
+  and the X1 coefficient changing from beta1 to ``late_beta1`` at ``change_time``.
 - Setting 3 (``s3``, omitted covariates): Z1, Z2 ~ N(0, 1) independent of X and
   lambda(t | X, Z) = lambda0 exp(X beta + gamma1 Z1 + gamma2 Z2).
-- Settings 4 and 5 (``s4``, ``s5``, nonlinear): X1 ~ Bernoulli(0.5),
-  X2 ~ Uniform(-3^(1/2), 3^(1/2)), lambda(t | X) = lambda0 exp(X beta + gamma (X2^2 - 1)
-  + delta (X1 - 1/2) X2) with gamma = delta = 2 (Setting 4) or 0 (Setting 5, where the
-  Cox model holds), and Z = (X2^2, X1 X2).
+- Setting 4 (``s4``, nonlinear): X1 ~ Bernoulli(0.5), X2 ~ Uniform(-3^(1/2), 3^(1/2)),
+  lambda(t | X) = lambda0 exp(X beta + gamma (X2^2 - 1) + delta (X1 - 1/2) X2) with
+  gamma = delta = 2, and Z = (X2^2, X1 X2).
 
 The prediction rules are Cox models fitted once to an uncensored training cohort with
 inputs (X, Z1) (rule 1) and (X, Z2) (rule 2); each predicts the median of its fitted
@@ -95,14 +96,12 @@ class DGP:
 
 
 SETTINGS = {
-    "s1": DGP("correct", surrogate_sd=(0.5, 1.0)),
+    "s1": DGP("correct", surrogate_sd=(0.5, 100.0)),
     "s2": DGP("time_varying", surrogate_sd=(0.5, 1.0)),
     "s3": DGP("omitted", omitted_effect=(2.0, 1.0)),
     "s4": DGP("nonlinear", quadratic_effect=2.0, interaction_effect=2.0),
-    "s5": DGP("nonlinear", quadratic_effect=0.0, interaction_effect=0.0),
 }
-TITLES = {"s1": "Setting 1", "s2": "Setting 2", "s3": "Setting 3", "s4": "Setting 4",
-          "s5": "Setting 5"}
+TITLES = {"s1": "Setting 1", "s2": "Setting 2", "s3": "Setting 3", "s4": "Setting 4"}
 
 
 # ---------------------------------------------------------------------------- large Cox fits

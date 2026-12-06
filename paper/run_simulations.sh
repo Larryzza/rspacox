@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 PYTHON=${PYTHON:-python3}
 WORKERS=${WORKERS:-4}
 REPLICATES=${REPLICATES:-2000}
-for setting in s1 s2 s3 s4 s5; do
+for setting in s1 s2 s3 s4; do
   for n in 200 500; do
     "$PYTHON" simulation/run.py --setting "$setting" --n "$n" --replicates "$REPLICATES" \
       --workers "$WORKERS"
