@@ -36,7 +36,7 @@ error, and replicates 1-20 are identical to the first 20 of the full run.
 | `summary/table1.tex` | Table 1 |
 | `figures/figure1_setting1.pdf` ... `figures/figure4_setting4.pdf` | Figs 1-4 (Settings 1-4) |
 | `figures/figure5_coverage.pdf` | Fig. 5 |
-| `summary/table_s1.tex` | Table S2 (Settings 1-4) |
+| `summary/table_s1.tex` | Table S1 (Settings 1-4) |
 | `figures/figureS1_coverage_25.pdf`, `figures/figureS2_coverage_50.pdf` | Figs S1 and S2 |
 | `summary/root_vs_onestep.csv`, `summary/root_failures.csv` | Section S8, root of the estimating equation |
 | `summary/metrics.csv` (all groups) | bias, coverage and standard errors quoted in the text |
@@ -80,7 +80,7 @@ WORKERS=8 ./run_nhanes.sh
 downloads the public NHANES files, builds the analysis pool, fits the Cox model for the
 censoring time given X, runs the 500 splits of Analyses A and B with censoring weights from
 that model (the paper's analysis) and with reverse Kaplan-Meier weights, and writes Table 2
-and the comparison table of the Supplementary Material. The steps can also be run separately:
+and a table comparing the two weights, which is not in the paper. The steps can also be run separately:
 
 ```bash
 python nhanes/download.py
@@ -105,7 +105,7 @@ and the number of participants without linked outcomes (8,233).
 | `censoring.csv` (and the printed likelihood ratio tests) | censoring diagnostic, Section 4 |
 | `table2.tex` | Table 2 |
 | `metrics.csv` | bias, mean squared errors and their ratios, by coefficient |
-| `table_km.tex`, `metrics_km.csv` | Cox-model and Kaplan-Meier censoring weights compared, Supplementary Material |
+| `table_km.tex`, `metrics_km.csv` | Cox-model and Kaplan-Meier censoring weights compared (not in the paper) |
 
 ### Predictions of the language models
 
