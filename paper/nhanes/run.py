@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Repeated splits of the NHANES analysis pool (Section 4).
 
-    python nhanes/run.py --analysis A --splits 500 --workers 8 [--censoring km]
+    python nhanes/run.py --analysis A --splits 500 --workers 8 [--censoring km] [--solver root]
 
 Analysis A has age in X, Analysis B only in Z. X holds the five risk factors (and age in
 Analysis A), each winsorized at its 0.5th and 99.5th percentiles in the pool and standardized,
@@ -11,13 +11,16 @@ analysis) or from the reverse Kaplan-Meier estimator (``--censoring km``, the co
 Supplementary Material).
 
 Each split labels a random 20% of the pool and masks the outcomes of the rest, the unlabelled
-sample. Estimators: ``labelled`` (labelled-only), SRPP-Cox (one-step) with ``luna``, ``nano`` and
+sample. Estimators: ``labelled`` (labelled-only), SRPP-Cox with ``luna``, ``nano`` and
 ``luna_nano`` (both), and the outcome-informed rules ``followup`` (the observed follow-up time) and
-``luna_outcome`` (Luna given the observed outcome). The splits are numbered 0-499; split -1 is
-``full_pool``, the labelled-only estimator on the whole pool, the reference.
+``luna_outcome`` (Luna given the observed outcome). SRPP-Cox is the one-step estimator (``--solver
+one_step``, the paper's analysis) or the root of the estimating equation (``--solver root``, compared
+with the one-step estimator in Section S8). The splits are numbered 0-499; split -1 is ``full_pool``,
+the labelled-only estimator on the whole pool, the reference.
 
-Writes ``results/nhanes/fits_<analysis>.csv`` (``fits_<analysis>_km.csv`` with ``--censoring km``), one
-row per split, method and coefficient. An interrupted run resumes from the last complete split.
+Writes ``results/nhanes/fits_<analysis>.csv``, with ``_km`` added for ``--censoring km`` and ``_root``
+for ``--solver root`` (``fits_A_root.csv``, ``fits_A_km_root.csv``), one row per split, method and
+coefficient. An interrupted run resumes from the last complete split.
 """
 
 from __future__ import annotations
@@ -120,8 +123,8 @@ def load(analysis: str) -> dict:
 _DATA: dict = {}
 
 
-def _init(analysis: str, censoring: str) -> None:
-    _DATA.update(load(analysis), analysis=analysis, censoring=censoring)
+def _init(analysis: str, censoring: str, solver: str = "one_step") -> None:
+    _DATA.update(load(analysis), analysis=analysis, censoring=censoring, solver=solver)
 
 
 def _data(*args) -> _core.Data:
@@ -137,7 +140,7 @@ def _labelled(d: _core.Data):
 
 def _srpp(d: _core.Data):
     fit = srppcox.srppcox(d.X, d.time, d.event.astype(int), d.pred, d.X_u, d.pred_u, tau=TAU,
-                          censoring=d.censoring)
+                          censoring=d.censoring, solver=_DATA["solver"])
     if not fit.converged:
         raise RuntimeError(fit.message)
     return fit.coef, fit.se
@@ -187,16 +190,20 @@ def main(argv=None) -> int:
     parser.add_argument("--output-dir", type=Path, default=RESULTS)
     parser.add_argument("--censoring", choices=("cox", "km"), default="cox",
                         help="censoring weights: Cox model given X (default, the paper) or Kaplan-Meier")
+    parser.add_argument("--solver", choices=("one_step", "root"), default="one_step",
+                        help="SRPP-Cox by one Newton step (default, the paper) or the root of the equation")
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    path = args.output_dir / f"fits_{args.analysis}{'_km' if args.censoring == 'km' else ''}.csv"
+    suffix = ("_km" if args.censoring == "km" else "") + ("_root" if args.solver == "root" else "")
+    path = args.output_dir / f"fits_{args.analysis}{suffix}.csv"
     done = _done(path, len(RISK_FACTORS) + (2 if args.analysis == "A" else 1))
     todo = [s for s in range(-1, args.splits) if s not in done]
-    print(f"[analysis {args.analysis}, {args.censoring} weights] {len(todo)} splits to run (and the full pool)",
+    print(f"[analysis {args.analysis}, {args.censoring} weights, {args.solver}] {len(todo)} splits to run "
+          "(and the full pool)",
           flush=True)
     new = not path.exists()
     with path.open("a", newline="") as handle, ProcessPoolExecutor(
-            args.workers, initializer=_init, initargs=(args.analysis, args.censoring)) as pool:
+            args.workers, initializer=_init, initargs=(args.analysis, args.censoring, args.solver)) as pool:
         writer = csv.DictWriter(handle, fieldnames=FIELDS)
         if new:
             writer.writeheader()

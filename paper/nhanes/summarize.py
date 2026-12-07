@@ -4,8 +4,9 @@
     python nhanes/summarize.py [--results DIR]
 
 Reads ``results/nhanes/fits_A.csv`` and ``fits_B.csv`` (censoring weights from a Cox model given X,
-the paper's analysis) and, when present, ``fits_A_km.csv`` and ``fits_B_km.csv`` (reverse
-Kaplan-Meier weights), and writes, in ``results/nhanes/``:
+one-step estimator, the paper's analysis) and, when present, ``fits_A_km.csv`` and ``fits_B_km.csv``
+(reverse Kaplan-Meier weights) and ``fits_A_root.csv`` and ``fits_B_root.csv`` (root of the estimating
+equation), and writes, in ``results/nhanes/``:
 
 - ``metrics.csv``: for every analysis, method and coefficient, the number of splits, the full-pool
   reference estimate, the mean estimate, the bias over the empirical standard deviation, the mean
@@ -14,7 +15,12 @@ Kaplan-Meier weights), and writes, in ``results/nhanes/``:
 - ``table2.tex``: the median and range over the coefficients of the mean squared error ratio
   (Table 2);
 - ``metrics_km.csv`` and ``table_km.tex``: the same with Kaplan-Meier weights, and the table of the
-  Supplementary Material that sets the two weights side by side.
+  Supplementary Material that sets the two weights side by side;
+- ``metrics_root.csv`` and ``root_vs_onestep.csv``: the metrics with the root of the estimating
+  equation, and, for every analysis, rule and coefficient, the root and one-step estimators compared on
+  the same splits (Section S8): mean squared error ratios, the median and maximum over the splits of
+  |root - one-step| / (standard error of the one-step estimator), and the number of splits where the
+  root was not found.
 """
 
 from __future__ import annotations
@@ -48,6 +54,25 @@ def metrics(fits: pd.DataFrame) -> pd.DataFrame:
     labelled = out[out.method == "labelled"].set_index("coefficient").mse
     out["mse_ratio"] = labelled[out.coefficient].to_numpy() / out.mse
     return out
+
+
+def root_vs_onestep(one: pd.DataFrame, root: pd.DataFrame, m: pd.DataFrame, m_root: pd.DataFrame,
+                    analysis: str) -> pd.DataFrame:
+    keys = ["split", "method", "coefficient"]
+    rules = [r for r in METHODS if r in set(root.method)]
+    a = one[one.method.isin(rules) & (one.split >= 0)]
+    b = root[root.method.isin(rules) & (root.split >= 0)]
+    failed = b[b.message.notna()].groupby("method").split.nunique()
+    both = b[b.message.isna()].merge(a, on=keys, suffixes=("_root", "_one"))
+    both["z"] = (both.estimate_root - both.estimate_one).abs() / both.se_one
+    z = both.groupby(["method", "coefficient"], sort=False).z.agg(
+        z_median="median", z_max="max").reset_index()
+    ratios = m[m.analysis == analysis][["method", "coefficient", "mse_ratio"]].merge(
+        m_root[m_root.analysis == analysis][["method", "coefficient", "mse_ratio"]],
+        on=["method", "coefficient"], suffixes=("_onestep", "_root"))
+    out = ratios.merge(z, on=["method", "coefficient"])
+    out["root_failed"] = failed.reindex(out.method).fillna(0).astype(int).to_numpy()
+    return out.assign(analysis=analysis)[["analysis", *out.columns]]
 
 
 def _cell(m: pd.DataFrame, analysis: str, method: str) -> str:
@@ -99,6 +124,18 @@ def main(argv=None) -> int:
         km = all_metrics("_km")
         km.to_csv(args.results / "metrics_km.csv", index=False)
         (args.results / "table_km.tex").write_text(table_km(m, km))
+    if all((args.results / f"fits_{a}_root.csv").exists() for a in HEADINGS):
+        m_root = all_metrics("_root")
+        m_root.to_csv(args.results / "metrics_root.csv", index=False)
+        comparison = pd.concat(
+            [root_vs_onestep(pd.read_csv(args.results / f"fits_{a}.csv"),
+                             pd.read_csv(args.results / f"fits_{a}_root.csv"), m, m_root, a)
+             for a in HEADINGS], ignore_index=True)
+        comparison.to_csv(args.results / "root_vs_onestep.csv", index=False)
+        print(f"root vs one-step: max |root - one-step| / se {comparison.z_max.max():.3g}, "
+              f"largest change in MSE ratio "
+              f"{(comparison.mse_ratio_root - comparison.mse_ratio_onestep).abs().max():.3g}, "
+              f"splits without a root {comparison.root_failed.max()}")
     for a in HEADINGS:
         s = m[m.analysis == a]
         print(f"analysis {a}: {s.splits.min()} splits, max |bias| / sd {s.bias_over_sd.abs().max():.3f}")

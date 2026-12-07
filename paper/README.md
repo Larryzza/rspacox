@@ -71,7 +71,7 @@ censoring levels). The full run, eight setting-size combinations of 2,000 replic
 about one core-hour, or ten minutes with 8 workers. Computing the reference values takes
 a few minutes per setting the first time.
 
-## Data analysis (Section 4 and Sections S6 and S11 of the Supplementary Material)
+## Data analysis (Section 4 and Sections S6, S8 and S11 of the Supplementary Material)
 
 ```bash
 WORKERS=8 ./run_nhanes.sh
@@ -79,8 +79,10 @@ WORKERS=8 ./run_nhanes.sh
 
 downloads the public NHANES files, builds the analysis pool, fits the Cox model for the
 censoring time given X, runs the 500 splits of Analyses A and B with censoring weights from
-that model (the paper's analysis) and with reverse Kaplan-Meier weights, and writes Table 2
-and a table comparing the two weights, which is not in the paper. The steps can also be run separately:
+that model (the paper's analysis), with reverse Kaplan-Meier weights, and with the root of the
+estimating equation in place of the one-step estimator, and writes Table 2, a table comparing the
+two weights, which is not in the paper, and the comparison of the root with the one-step estimator
+(Section S8). The steps can also be run separately:
 
 ```bash
 python nhanes/download.py
@@ -90,6 +92,8 @@ python nhanes/run.py --analysis A --workers 8
 python nhanes/run.py --analysis B --workers 8
 python nhanes/run.py --analysis A --workers 8 --censoring km
 python nhanes/run.py --analysis B --workers 8 --censoring km
+python nhanes/run.py --analysis A --workers 8 --solver root
+python nhanes/run.py --analysis B --workers 8 --solver root
 python nhanes/summarize.py
 ```
 
@@ -106,6 +110,12 @@ and the number of participants without linked outcomes (8,233).
 | `table2.tex` | Table 2 |
 | `metrics.csv` | bias, mean squared errors and their ratios, by coefficient |
 | `table_km.tex`, `metrics_km.csv` | Cox-model and Kaplan-Meier censoring weights compared (not in the paper) |
+| `root_vs_onestep.csv`, `metrics_root.csv` | Section S8, root of the estimating equation in the data analysis |
+
+`root_vs_onestep.csv` gives, for every analysis, rule and coefficient, the mean squared error ratios
+of the one-step and root estimators, the median and maximum over the splits of
+|root - one-step| / (standard error of the one-step estimator), and the number of splits without a
+root.
 
 ### Predictions of the language models
 
@@ -133,10 +143,10 @@ predictions differ somewhat from those of the paper.
 | `nhanes/llm.py` | prompts, requests to the language models, parsing of the replies |
 | `nhanes/censoring.py` | Cox model for the censoring time given X (Section S6) |
 | `nhanes/run.py` | auxiliary event times from the predictions; splits and fits |
-| `nhanes/summarize.py` | metrics, Table 2 and the Kaplan-Meier comparison |
+| `nhanes/summarize.py` | metrics, Table 2, the Kaplan-Meier comparison and the root comparison |
 
 A split takes about 0.6 seconds on one core, so both analyses take about ten minutes for each
-choice of censoring weights.
+choice of censoring weights and of solver.
 
 The analysis uses the public-use NHANES files and Linked Mortality Files of the National Center
 for Health Statistics, whose data use restrictions forbid any attempt to identify participants.
