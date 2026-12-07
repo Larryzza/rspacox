@@ -71,7 +71,7 @@ censoring levels). The full run, eight setting-size combinations of 2,000 replic
 about one core-hour, or ten minutes with 8 workers. Computing the reference values takes
 a few minutes per setting the first time.
 
-## Data analysis (Section 4 and Section S11 of the Supplementary Material)
+## Data analysis (Section 4 and Sections S6 and S11 of the Supplementary Material)
 
 ```bash
 WORKERS=8 ./run_nhanes.sh
@@ -131,7 +131,7 @@ predictions differ somewhat from those of the paper.
 | `nhanes/download.py` | public NHANES files |
 | `nhanes/cohort.py` | analysis pool: covariates, harmonization across cycles, outcome |
 | `nhanes/llm.py` | prompts, requests to the language models, parsing of the replies |
-| `nhanes/censoring.py` | Cox model for the censoring time given X |
+| `nhanes/censoring.py` | Cox model for the censoring time given X (Section S6) |
 | `nhanes/run.py` | auxiliary event times from the predictions; splits and fits |
 | `nhanes/summarize.py` | metrics, Table 2 and the Kaplan-Meier comparison |
 
