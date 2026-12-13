@@ -19,17 +19,25 @@ WORKERS=8 ./run_simulations.sh
 ```
 
 runs every setting and labelled sample size (2,000 replicates each), then writes the tables
-and figures. The steps can also be run separately:
+and figures. Every estimator, labelled-only and RSPA-Cox, weights by the inverse of the
+censoring survival function estimated from a Cox model for the censoring time given X
+(`--censoring cox`, the default of `run.py`). The reference values (tau, beta_tau^*, the
+censoring hazards and the partial-likelihood limits) are recomputed for each setting and
+compared with the stored ones (`RECOMPUTE_REFERENCES=0` reuses them). The steps can also be
+run separately:
 
 ```bash
-python simulation/run.py --setting s1 --n 500 --replicates 2000 --workers 8
+python simulation/run.py --setting s1 --n 500 --replicates 2000 --workers 8 --recompute-references
 python simulation/summarize.py
 python simulation/figures.py
 ```
 
 `run.py` resumes an interrupted run. For a quick check, `--replicates 20` gives the whole
 pipeline in a few minutes; the numbers then differ from the paper only through Monte Carlo
-error, and replicates 1-20 are identical to the first 20 of the full run.
+error, and replicates 1-20 are identical to the first 20 of the full run. `--censoring km`
+(with another `--output-dir`) uses the reverse Kaplan-Meier estimator instead. Each
+`<setting>_n<n>.csv` has a `<setting>_n<n>.json` recording the censoring weights, and `run.py`
+does not resume a file written with the other choice.
 
 | Output (`results/simulation/`) | Paper |
 |---|---|
