@@ -74,10 +74,10 @@ are computed only once.
 
 ### Run time
 
-On one core a replicate takes about 0.2 seconds (all methods, both unlabelled sizes and
-censoring levels). The full run, eight setting-size combinations of 2,000 replicates, takes
-about one core-hour, or ten minutes with 8 workers. Computing the reference values takes
-a few minutes per setting the first time.
+With Cox censoring weights a replicate takes about 0.7 seconds of one core (all methods,
+both unlabelled sizes and censoring levels). The full run, eight setting-size combinations
+of 2,000 replicates, took about 15 minutes with 12 workers. Computing the reference values
+takes a few minutes per setting the first time, or with `--recompute-references`.
 
 ## Data analysis (Section 4 and Sections S6, S8 and S11 of the Supplementary Material)
 
