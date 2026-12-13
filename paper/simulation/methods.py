@@ -1,8 +1,8 @@
 """Estimators compared in the simulations.
 
 - labelled-only: the IPCW Cox estimator truncated at tau (the package's supervised fit);
-- SRPP-Cox with prediction rule 1, rule 2 or both, by the one-step estimator (default) and
-  by the root of the estimating equation, fitted with ``srppcox.srppcox``.
+- RSPA-Cox with prediction rule 1, rule 2 or both, by the one-step estimator (default) and
+  by the root of the estimating equation, fitted with ``rspacox.rspacox``.
 
 Every function returns (estimate, standard error) or raises on failure.
 """
@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import numpy as np
 
-import srppcox
-from srppcox import _core
+import rspacox
+from rspacox import _core
 
 
 def labelled_ipcw(d: _core.Data):
@@ -22,8 +22,8 @@ def labelled_ipcw(d: _core.Data):
     return fit.beta, np.sqrt(np.diag(_core.supervised_vcov(d, fit.beta)))
 
 
-def srpp(d: _core.Data, solver: str):
-    fit = srppcox.srppcox(d.X, d.time, d.event.astype(int), d.pred, d.X_u, d.pred_u,
+def rspa(d: _core.Data, solver: str):
+    fit = rspacox.rspacox(d.X, d.time, d.event.astype(int), d.pred, d.X_u, d.pred_u,
                           tau=d.tau, solver=solver)
     if not fit.converged:
         raise RuntimeError(fit.message)
@@ -38,6 +38,6 @@ RULE_SETS = {"rule1": (0,), "rule2": (1,), "joint": (0, 1)}
 
 METHODS = {
     "labelled": lambda d: labelled_ipcw(d),
-    **{f"srpp_{r}": (lambda d, c=c: srpp(_rules(d, c), "one_step")) for r, c in RULE_SETS.items()},
-    **{f"srpp_root_{r}": (lambda d, c=c: srpp(_rules(d, c), "root")) for r, c in RULE_SETS.items()},
+    **{f"rspa_{r}": (lambda d, c=c: rspa(_rules(d, c), "one_step")) for r, c in RULE_SETS.items()},
+    **{f"rspa_root_{r}": (lambda d, c=c: rspa(_rules(d, c), "root")) for r, c in RULE_SETS.items()},
 }

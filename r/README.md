@@ -1,6 +1,6 @@
-# srppcox (R)
+# rspacox (R)
 
-Safe and robust prediction-powered inference for the Cox model (SRPP-Cox). Labeled
+Robust and safe prediction-assisted inference for the Cox model (RSPA-Cox). Labeled
 subjects have follow-up and events; unlabeled subjects have covariates only. Both have
 predicted event times from one or more black boxes (machine learning models or LLMs).
 The working Cox model is fitted to the labeled data with an IPCW score truncated at `tau`,
@@ -9,14 +9,14 @@ and the predictions on both samples are used to reduce its variance.
 ## Install
 
 ```r
-remotes::install_github("Larryzza/srppcox", subdir = "r")
+remotes::install_github("Larryzza/rspacox", subdir = "r")
 ```
 
 ## Example
 
 ```r
-library(srppcox)
-fit <- srppcox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
+library(rspacox)
+fit <- rspacox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
                pred = c("pred_rsf", "pred_xgb"), tau = 10)
 summary(fit)
 coef(fit); vcov(fit); confint(fit)
@@ -37,11 +37,11 @@ given the covariates instead of the reverse Kaplan-Meier estimator (`censoring =
 default), for censoring that depends on the covariates. It requires the censoring time to be
 independent of the event time given the covariates, and the variance accounts for
 estimating the censoring model.
-`srppcox_fit()` takes matrices, with the arguments of the Python function.
+`rspacox_fit()` takes matrices, with the arguments of the Python function.
 
 A worked example with simulated data, from training a prediction model to reading the output,
-is in the vignette ([`vignettes/srppcox.Rmd`](vignettes/srppcox.Rmd);
-`vignette("srppcox", package = "srppcox")` once installed with
+is in the vignette ([`vignettes/rspacox.Rmd`](vignettes/rspacox.Rmd);
+`vignette("rspacox", package = "rspacox")` once installed with
 `remotes::install_github(..., build_vignettes = TRUE)`).
 
 ## Tests

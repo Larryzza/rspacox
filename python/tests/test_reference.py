@@ -9,9 +9,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from srppcox import srppcox
-from srppcox._censoring import cox_ipcw_derivative, cox_ipcw_score
-from srppcox._scores import ipcw_derivative, ipcw_score, pseudo_score
+from rspacox import rspacox
+from rspacox._censoring import cox_ipcw_derivative, cox_ipcw_score
+from rspacox._scores import ipcw_derivative, ipcw_score, pseudo_score
 
 REFERENCE = Path(__file__).resolve().parents[2] / "shared" / "reference"
 DATASETS = ("basic", "two_boxes_ties", "small", "dependent_censoring")
@@ -56,7 +56,7 @@ def _block(ref, censoring):
 
 def _fit(ref, data, folds, case, censoring="km"):
     spec = _block(ref, censoring)["cases"][case]
-    return srppcox(**data, tau=ref["tau"], censoring=censoring, crossfit=spec["crossfit"],
+    return rspacox(**data, tau=ref["tau"], censoring=censoring, crossfit=spec["crossfit"],
                    folds=folds if spec["crossfit"] else None, solver=spec["solver"])
 
 
@@ -108,7 +108,7 @@ def test_cox_target_components_at_supervised(reference):
 def test_censoring_argument_is_checked(reference):
     ref, data, _ = reference
     with pytest.raises(ValueError, match="censoring"):
-        srppcox(**data, tau=ref["tau"], censoring="weibull")
+        rspacox(**data, tau=ref["tau"], censoring="weibull")
 
 
 def test_components_at_supervised(reference):
@@ -131,7 +131,7 @@ def test_components_at_supervised(reference):
 
 def test_seed_reproduces_reference_folds(reference):
     ref, data, folds = reference
-    fit = srppcox(**data, tau=ref["tau"], crossfit=True, n_folds=5, seed=ref["fold_seed"])
+    fit = rspacox(**data, tau=ref["tau"], crossfit=True, n_folds=5, seed=ref["fold_seed"])
     np.testing.assert_array_equal(fit.folds, folds)
     np.testing.assert_allclose(fit.coef, ref["cases"]["cf5_one_step"]["coef"], **CLOSED_FORM)
 

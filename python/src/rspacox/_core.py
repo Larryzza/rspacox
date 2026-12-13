@@ -1,4 +1,4 @@
-"""Supervised fit, optimal weights, the SRPP-Cox estimating equation, and variances.
+"""Supervised fit, optimal weights, the RSPA-Cox estimating equation, and variances.
 
 Notation: ``n`` labeled and ``m`` unlabeled subjects, ``N = n + m``, ``p`` covariates,
 ``K`` black boxes. Weight matrices have shape ``(p, K p)``; auxiliary score
@@ -23,8 +23,8 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.optimize import root
 
-from srppcox._censoring import cox_ipcw_derivative, cox_ipcw_influence, cox_ipcw_score
-from srppcox._scores import (
+from rspacox._censoring import cox_ipcw_derivative, cox_ipcw_influence, cox_ipcw_score
+from rspacox._scores import (
     ipcw_derivative,
     ipcw_influence,
     ipcw_score,
@@ -247,7 +247,7 @@ def solve_root(eq, start: NDArray[np.float64], tol: float, max_iter: int) -> Sol
 
 # ----------------------------------------------------------------------------- variance
 
-def srpp_vcov(d: Data, beta: NDArray[np.float64], fold_rows: tuple[NDArray[np.int64], ...],
+def rspa_vcov(d: Data, beta: NDArray[np.float64], fold_rows: tuple[NDArray[np.int64], ...],
               weights: tuple[NDArray[np.float64], ...],
               average_weight: NDArray[np.float64]) -> NDArray[np.float64]:
     """Sandwich variance at ``beta`` with the weights held fixed.

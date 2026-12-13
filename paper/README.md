@@ -1,8 +1,8 @@
 # Reproducing the paper
 
-Code that reproduces the numerical results of the paper *Safe and robust prediction-powered
-inference for Cox regression with right-censored data*. SRPP-Cox is fitted with the
-`srppcox` package in this repository.
+Code that reproduces the numerical results of the paper *Robust and safe prediction-assisted
+inference for Cox regression with right-censored data*. RSPA-Cox is fitted with the
+`rspacox` package in this repository.
 
 ## Setup
 
@@ -52,7 +52,7 @@ Wald interval, and mean estimated standard error over the empirical standard dev
 | File | Contents |
 |---|---|
 | `simulation/design.py` | settings, data-generating processes, prediction rules, reference values (tau, beta_tau^*, partial-likelihood limits) |
-| `simulation/methods.py` | labelled-only and SRPP-Cox (one-step and root) |
+| `simulation/methods.py` | labelled-only and RSPA-Cox (one-step and root) |
 | `simulation/run.py` | replicates for one setting and labelled size |
 | `simulation/summarize.py` | metrics and tables |
 | `simulation/figures.py` | figures |

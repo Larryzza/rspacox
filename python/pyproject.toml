@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "srppcox"
+name = "rspacox"
 version = "0.0.1"
-description = "Safe and robust prediction-powered inference for the Cox model"
+description = "Robust and safe prediction-assisted inference for the Cox model"
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Zian Zhuang", email = "zianzhuang@ucla.edu" }]

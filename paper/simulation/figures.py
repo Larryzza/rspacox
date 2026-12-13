@@ -49,9 +49,9 @@ def _series(setting: str | None) -> list[tuple[str, str, str, bool]]:
     inputs = ("", "") if setting is None else tuple(
         " " + x for x in RULE_INPUTS.get(setting, DEFAULT_INPUTS))
     return [("labelled", "Labelled only", GRAY, False),
-            ("srpp_rule1", f"SRPP-Cox, rule 1{inputs[0]}", RULE_STYLE["rule1"][0], True),
-            ("srpp_rule2", f"SRPP-Cox, rule 2{inputs[1]}", RULE_STYLE["rule2"][0], True),
-            ("srpp_joint", "SRPP-Cox, joint", RULE_STYLE["joint"][0], True)]
+            ("rspa_rule1", f"RSPA-Cox, rule 1{inputs[0]}", RULE_STYLE["rule1"][0], True),
+            ("rspa_rule2", f"RSPA-Cox, rule 2{inputs[1]}", RULE_STYLE["rule2"][0], True),
+            ("rspa_joint", "RSPA-Cox, joint", RULE_STYLE["joint"][0], True)]
 
 
 def _style(axis) -> None:
@@ -122,7 +122,7 @@ def _violins(axis, data: pd.DataFrame, setting: str, n: int, m: int, censoring: 
 
 def _mse_lines(axes, metrics: pd.DataFrame, setting: str, censoring: float,
                coefficient: str, sizes=(200, 500), ms=(1000, 3000)) -> None:
-    rows = metrics[(metrics.group == "srpp") & np.isclose(metrics.censoring, censoring)
+    rows = metrics[(metrics.group == "rspa") & np.isclose(metrics.censoring, censoring)
                    & (metrics.coefficient == coefficient) & (metrics.setting == setting)]
     series = [s for s in _series(setting) if s[0] != "labelled"]
     for k, (axis, n) in enumerate(zip(axes, sizes)):
@@ -190,7 +190,7 @@ def setting_figure(data: pd.DataFrame, metrics: pd.DataFrame, setting: str,
 def coverage(metrics: pd.DataFrame, settings, path: Path, n=500, m=3000, censoring=0.25,
              coefficients=("X1",), layout=None) -> Path:
     _setup()
-    rows = metrics[(metrics.group == "srpp") & (metrics.n == n) & (metrics.m == m)
+    rows = metrics[(metrics.group == "rspa") & (metrics.n == n) & (metrics.m == m)
                    & np.isclose(metrics.censoring, censoring)]
     rows_, cols = layout or ((2, 2) if len(settings) == 4 else (1, len(settings)))
     width = 5.4 if len(settings) == 1 else 7.6 * max(1.0, cols / 2 * 0.93 * len(coefficients) / 2

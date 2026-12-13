@@ -1,4 +1,4 @@
-"""The SRPP-Cox estimator: user-facing function and result object."""
+"""The RSPA-Cox estimator: user-facing function and result object."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from scipy import stats
 
-from srppcox import _core
+from rspacox import _core
 
 SOLVERS = ("one_step", "root")
 MIN_FOLD_SIZE = 2
@@ -28,8 +28,8 @@ class SupervisedResult:
 
 
 @dataclass(frozen=True)
-class SRPPCoxResult:
-    """Result of :func:`srppcox`.
+class RSPACoxResult:
+    """Result of :func:`rspacox`.
 
     ``weight_matrix`` is the fold-size weighted average of ``fold_weight_matrices``
     (one matrix without cross-fitting). ``folds`` gives each labeled subject's fold
@@ -87,7 +87,7 @@ class SRPPCoxResult:
         cf = f"{self.n_folds}-fold cross-fitting" if self.crossfit else "no cross-fitting"
         weights = "Cox model for censoring given X" if self.censoring == "cox" else "Kaplan-Meier"
         lines = [
-            f"SRPP-Cox (IPCW Cox truncated at tau = {self.tau:g}; censoring weights: {weights}; "
+            f"RSPA-Cox (IPCW Cox truncated at tau = {self.tau:g}; censoring weights: {weights}; "
             f"{cf}; solver {self.solver})",
             f"labeled n = {self.n_labeled} ({self.n_events_tau} events by tau), "
             f"unlabeled m = {self.n_unlabeled}, black boxes K = {self.n_blackboxes}",
@@ -106,7 +106,7 @@ class SRPPCoxResult:
         return self.summary()
 
 
-def srppcox(
+def rspacox(
     X: ArrayLike,
     time: ArrayLike,
     event: ArrayLike,
@@ -123,8 +123,8 @@ def srppcox(
     solver: str = "one_step",
     tol: float = 1e-8,
     max_iter: int = 1000,
-) -> SRPPCoxResult:
-    """Fit the working Cox model with SRPP-Cox.
+) -> RSPACoxResult:
+    """Fit the working Cox model with RSPA-Cox.
 
     Parameters
     ----------
@@ -203,12 +203,12 @@ def srppcox(
     else:
         sol = _core.solve_root(eq, beta_sup, tol, max_iter)
     if sol.converged:
-        vcov = _core.srpp_vcov(d, sol.beta, fold_rows, weights, average_weight)
+        vcov = _core.rspa_vcov(d, sol.beta, fold_rows, weights, average_weight)
     else:
-        warnings.warn(f"SRPP-Cox did not converge: {sol.message}", RuntimeWarning, stacklevel=2)
+        warnings.warn(f"RSPA-Cox did not converge: {sol.message}", RuntimeWarning, stacklevel=2)
         vcov = np.full((d.X.shape[1],) * 2, np.nan)
 
-    return SRPPCoxResult(
+    return RSPACoxResult(
         coef=sol.beta, vcov=vcov, names=names,
         supervised=SupervisedResult(coef=beta_sup, vcov=vcov_sup),
         weight_matrix=average_weight, fold_weight_matrices=weights, folds=labels,

@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from srppcox._censoring import fit_censoring
+from rspacox._censoring import fit_censoring
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run import RESULTS, TAU, load  # noqa: E402

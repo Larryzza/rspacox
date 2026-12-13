@@ -1,8 +1,8 @@
 ---
-title: "Getting started with srppcox"
+title: "Getting started with rspacox"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Getting started with srppcox}
+  %\VignetteIndexEntry{Getting started with rspacox}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -11,7 +11,7 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
-SRPP-Cox fits a Cox model to a labeled sample, where follow-up and events are observed,
+RSPA-Cox fits a Cox model to a labeled sample, where follow-up and events are observed,
 and uses predicted event times on the labeled sample and on a larger unlabeled sample,
 where only covariates are observed, to make the estimate more precise. The predictions can
 come from any model (a random survival forest, gradient boosting, a large language model,
@@ -20,7 +20,7 @@ reduce the standard errors; poor predictions leave the estimator close to the la
 fit.
 
 ```{r packages}
-library(srppcox)
+library(rspacox)
 ```
 
 ## Simulated data
@@ -57,7 +57,7 @@ tau <- 5
 ## Predicted event times
 
 The prediction model here is a Cox model in `x1`, `x2`, and `z`, fitted to the training
-sample; any model that gives a survival curve per subject works the same way. `srppcox`
+sample; any model that gives a survival curve per subject works the same way. `rspacox`
 needs one predicted event time per subject. A convenient way to get it from survival
 curves is to take, for every subject, the time at which the curve falls below a common
 level, chosen so that the share of training subjects predicted to have the event by `tau`
@@ -87,21 +87,21 @@ summary(labeled$pred_cox[is.finite(labeled$pred_cox)])
 mean(labeled$pred_cox <= tau)
 ```
 
-## Fitting SRPP-Cox
+## Fitting RSPA-Cox
 
 ```{r fit}
-fit <- srppcox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
+fit <- rspacox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
                pred = "pred_cox", tau = tau)
 fit
 ```
 
-`coef` and `se` are the SRPP-Cox estimates. `se_supervised` is the standard error of the
+`coef` and `se` are the RSPA-Cox estimates. `se_supervised` is the standard error of the
 labeled-only fit (the IPCW Cox estimator truncated at `tau`), and `se_ratio` their ratio.
 A ratio of 0.8 means the labeled sample would have to be about `1 / 0.8^2 = 1.56` times as
 large to reach the same precision without the predictions.
 
 ```{r compare}
-cbind(srppcox = coef(fit), supervised = fit$supervised$coefficients)
+cbind(rspacox = coef(fit), supervised = fit$supervised$coefficients)
 confint(fit)
 ```
 
@@ -112,9 +112,9 @@ that fold. `solver = "root"` solves the estimating equation instead of taking on
 step from the labeled-only estimate; the two agree to first order.
 
 ```{r options}
-fit_cf <- srppcox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
+fit_cf <- rspacox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
                   pred = "pred_cox", tau = tau, crossfit = TRUE, n_folds = 5, seed = 1)
-fit_root <- srppcox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
+fit_root <- rspacox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
                     pred = "pred_cox", tau = tau, solver = "root")
 rbind(one_step = coef(fit), crossfit = coef(fit_cf), root = coef(fit_root))
 ```
@@ -125,7 +125,7 @@ Several prediction models can be combined; each gets its own column in `pred`.
 black_box_z <- survival::coxph(Surv(time, status) ~ z, data = train)
 labeled$pred_z <- predicted_time(black_box_z, labeled, train, tau)
 unlabeled$pred_z <- predicted_time(black_box_z, unlabeled, train, tau)
-fit2 <- srppcox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
+fit2 <- rspacox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
                 pred = c("pred_cox", "pred_z"), tau = tau)
 summary(fit2)
 ```
@@ -138,7 +138,7 @@ standard errors stay close to those of the labeled-only fit.
 ```{r noise}
 labeled$pred_noise <- rexp(nrow(labeled), 0.1)
 unlabeled$pred_noise <- rexp(nrow(unlabeled), 0.1)
-fit_noise <- srppcox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
+fit_noise <- rspacox(Surv(time, status) ~ x1 + x2, data = labeled, unlabeled = unlabeled,
                      pred = "pred_noise", tau = tau)
 summary(fit_noise)
 ```
@@ -156,4 +156,4 @@ summary(fit_noise)
   event; predicted times beyond `tau` only need to be larger than `tau`, and `Inf` means
   no event expected. Passing a risk score by mistake does not invalidate the inference,
   but the gain in precision is lost.
-- `srppcox_fit()` takes matrices instead of a formula and data frames.
+- `rspacox_fit()` takes matrices instead of a formula and data frames.

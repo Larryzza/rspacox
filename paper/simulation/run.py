@@ -27,7 +27,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import design  # noqa: E402
 import methods  # noqa: E402
-from srppcox import _core  # noqa: E402
+from rspacox import _core  # noqa: E402
 
 RESULTS = Path(__file__).resolve().parents[1] / "results" / "simulation"
 FIELDS = ("replicate", "n", "m", "censoring", "method", "coefficient", "estimate", "se", "message")

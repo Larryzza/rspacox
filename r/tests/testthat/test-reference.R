@@ -40,9 +40,9 @@ for (name in DATASETS) {
     beta <- unlist(comp$beta)
     d <- r$data
     event <- d$event == 1
-    expect_close(srppcox:::cox_ipcw_score(d$X, d$time, event, beta, r$ref$tau),
+    expect_close(rspacox:::cox_ipcw_score(d$X, d$time, event, beta, r$ref$tau),
                  unlist(comp$target_score), 1e-8, atol = 1e-12)
-    expect_close(srppcox:::cox_ipcw_derivative(d$X, d$time, event, beta, r$ref$tau),
+    expect_close(rspacox:::cox_ipcw_derivative(d$X, d$time, event, beta, r$ref$tau),
                  as_matrix_rows(comp$target_derivative), closed_form)
   })
 
@@ -59,14 +59,14 @@ for (name in DATASETS) {
     d <- r$data
     tau <- r$ref$tau
     event <- d$event == 1
-    expect_close(srppcox:::ipcw_score(d$X, d$time, event, beta, tau),
+    expect_close(rspacox:::ipcw_score(d$X, d$time, event, beta, tau),
                  unlist(comp$target_score), 1e-8, atol = 1e-12)
-    expect_close(srppcox:::ipcw_derivative(d$X, d$time, event, beta, tau),
+    expect_close(rspacox:::ipcw_derivative(d$X, d$time, event, beta, tau),
                  as_matrix_rows(comp$target_derivative), closed_form)
     for (k in seq_len(ncol(d$pred))) {
-      expect_close(srppcox:::pseudo_score(d$X, d$pred[, k], beta, tau),
+      expect_close(rspacox:::pseudo_score(d$X, d$pred[, k], beta, tau),
                    unlist(comp$pseudo_score_labeled[[k]]), closed_form)
-      expect_close(srppcox:::pseudo_score(d$X_unlabeled, d$pred_unlabeled[, k], beta, tau),
+      expect_close(rspacox:::pseudo_score(d$X_unlabeled, d$pred_unlabeled[, k], beta, tau),
                    unlist(comp$pseudo_score_unlabeled[[k]]), closed_form)
     }
   })
@@ -76,7 +76,7 @@ test_that("the formula interface gives the matrix-interface fit", {
   skip_without_reference()
   r <- load_reference("two_boxes_ties")
   form <- stats::as.formula(paste("Surv(time, status) ~", paste(r$x_names, collapse = " + ")))
-  a <- srppcox(form, data = r$labeled, unlabeled = r$unlabeled, pred = r$pred_names,
+  a <- rspacox(form, data = r$labeled, unlabeled = r$unlabeled, pred = r$pred_names,
                tau = r$ref$tau, crossfit = TRUE, folds = r$folds)
   b <- fit_case(r, "cf5_one_step")
   expect_equal(coef(a), coef(b))

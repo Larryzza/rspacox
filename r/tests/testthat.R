@@ -1,4 +1,4 @@
 library(testthat)
-library(srppcox)
+library(rspacox)
 
-test_check("srppcox")
+test_check("rspacox")

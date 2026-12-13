@@ -20,7 +20,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from srppcox._risk_sets import breslow_residual_integral, risk_sets
+from rspacox._risk_sets import breslow_residual_integral, risk_sets
 
 
 @dataclass(frozen=True)

@@ -1,8 +1,8 @@
-# srppcox
+# rspacox
 
-[![CI](https://github.com/Larryzza/srppcox/actions/workflows/ci.yml/badge.svg)](https://github.com/Larryzza/srppcox/actions/workflows/ci.yml)
+[![CI](https://github.com/Larryzza/rspacox/actions/workflows/ci.yml/badge.svg)](https://github.com/Larryzza/rspacox/actions/workflows/ci.yml)
 
-Safe and robust prediction-powered inference for the Cox model (SRPP-Cox), with Python and R
+Robust and safe prediction-assisted inference for the Cox model (RSPA-Cox), with Python and R
 implementations.
 
 Work in progress.

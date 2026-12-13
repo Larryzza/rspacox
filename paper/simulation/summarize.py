@@ -12,11 +12,11 @@ in ``results/simulation/summary/``:
   mean squared error around beta_tau^* and its ratio to that of the labelled-only estimator,
   coverage of beta_tau^*, and mean estimated standard error over the empirical standard
   deviation;
-- ``table_s1.tex``: mean squared error ratios of SRPP-Cox in Settings 1-4 (Table S2);
+- ``table_s1.tex``: mean squared error ratios of RSPA-Cox in Settings 1-4 (Table S2);
 - ``root_vs_onestep.csv``: root and one-step solutions compared on the same replicates
   (Section S8), with the root's failures in ``root_failures.csv``.
 
-Method groups: ``srpp`` (labelled-only and SRPP-Cox, one-step, on the replicates where every
+Method groups: ``rspa`` (labelled-only and RSPA-Cox, one-step, on the replicates where every
 method of the group converged) gives the figures and Table S2; ``root`` the root
 solutions, each method on the replicates where it converged.
 """
@@ -37,8 +37,8 @@ from design import CRITICAL_95  # noqa: E402
 RESULTS = Path(__file__).resolve().parents[1] / "results" / "simulation"
 SETTINGS = ("s1", "s2", "s3", "s4")
 RULES = ("rule1", "rule2", "joint")
-SRPP = ("labelled", *(f"srpp_{r}" for r in RULES))
-ROOT = ("labelled", *(f"srpp_root_{r}" for r in RULES))
+RSPA = ("labelled", *(f"rspa_{r}" for r in RULES))
+ROOT = ("labelled", *(f"rspa_root_{r}" for r in RULES))
 CELL = ["setting", "n", "m", "censoring", "coefficient"]
 
 
@@ -91,7 +91,7 @@ def metrics(data: pd.DataFrame, group: str, names: tuple[str, ...], intersect: b
 
 
 def all_metrics(data: pd.DataFrame) -> pd.DataFrame:
-    parts = [metrics(data, "srpp", SRPP, True), metrics(data, "root", ROOT, False)]
+    parts = [metrics(data, "rspa", RSPA, True), metrics(data, "root", ROOT, False)]
     return pd.concat([p for p in parts if len(p)], ignore_index=True)
 
 
@@ -123,7 +123,7 @@ def table1(t: pd.DataFrame) -> str:
 
 
 def mse_table(m: pd.DataFrame, settings: tuple[str, ...]) -> str:
-    srpp = m[m.group == "srpp"]
+    rspa = m[m.group == "rspa"]
     columns = [(c, n, u) for c in (0.25, 0.5) for n in (200, 500) for u in (1000, 3000)]
     lines = []
     for k, setting in enumerate(settings):
@@ -133,9 +133,9 @@ def mse_table(m: pd.DataFrame, settings: tuple[str, ...]) -> str:
             for coefficient in ("X1", "X2"):
                 cells = []
                 for c, n, u in columns:
-                    hit = srpp[(srpp.setting == setting) & (srpp.method == f"srpp_{rule}")
-                               & (srpp.coefficient == coefficient) & (srpp.n == n) & (srpp.m == u)
-                               & np.isclose(srpp.censoring, c)]
+                    hit = rspa[(rspa.setting == setting) & (rspa.method == f"rspa_{rule}")
+                               & (rspa.coefficient == coefficient) & (rspa.n == n) & (rspa.m == u)
+                               & np.isclose(rspa.censoring, c)]
                     cells.append(f"{hit.mse_ratio.iloc[0]:.2f}" if len(hit) else "--")
                 lead = []
                 if len(settings) > 1:
@@ -149,19 +149,19 @@ def root_vs_onestep(data: pd.DataFrame, m: pd.DataFrame) -> tuple[pd.DataFrame, 
     keys = ["setting", "replicate", "n", "m", "censoring", "coefficient"]
     rows = []
     for rule in RULES:
-        one = data[data.method == f"srpp_{rule}"]
-        root = data[(data.method == f"srpp_root_{rule}") & (data.message == "")]
+        one = data[data.method == f"rspa_{rule}"]
+        root = data[(data.method == f"rspa_root_{rule}") & (data.message == "")]
         both = root.merge(one, on=keys, suffixes=("_root", "_one"))
         both["z"] = (both.estimate_root - both.estimate_one).abs() / both.se_one
         z = both.groupby(CELL).z.agg(z_median="median", z_max="max",
                                      n_above_1=lambda v: int((v > 1).sum())).reset_index()
-        r1 = m[(m.group == "srpp") & (m.method == f"srpp_{rule}")]
-        rr = m[(m.group == "root") & (m.method == f"srpp_root_{rule}")]
+        r1 = m[(m.group == "rspa") & (m.method == f"rspa_{rule}")]
+        rr = m[(m.group == "root") & (m.method == f"rspa_root_{rule}")]
         t = r1[CELL + ["mse_ratio", "coverage"]].merge(
             rr[CELL + ["mse_ratio", "coverage", "failed", "replicates"]], on=CELL,
             suffixes=("_onestep", "_root"))
         rows.append(t.merge(z, on=CELL).assign(rule=rule))
-    failures = (data[data.method.str.startswith("srpp_root") & (data.message != "")]
+    failures = (data[data.method.str.startswith("rspa_root") & (data.message != "")]
                 .groupby(["setting", "n", "method", "message"]).size().rename("count").reset_index())
     return pd.concat(rows, ignore_index=True), failures
 
@@ -181,7 +181,7 @@ def main(argv=None) -> int:
     m = all_metrics(data)
     m.to_csv(out / "metrics.csv", index=False)
     (out / "table_s1.tex").write_text(mse_table(m, SETTINGS))
-    if (data.method.str.startswith("srpp_root")).any():
+    if (data.method.str.startswith("rspa_root")).any():
         comparison, failures = root_vs_onestep(data, m)
         comparison.to_csv(out / "root_vs_onestep.csv", index=False)
         failures.to_csv(out / "root_failures.csv", index=False)

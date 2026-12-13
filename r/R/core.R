@@ -1,4 +1,4 @@
-# Numerical core of SRPP-Cox; mirrors python/src/srppcox/_risk_sets.py, _scores.py, _core.py.
+# Numerical core of RSPA-Cox; mirrors python/src/rspacox/_risk_sets.py, _scores.py, _core.py.
 #
 # Notation: n labeled and m unlabeled subjects, p covariates, K black boxes. Weight matrices
 # are p x (K p); auxiliary score differences are stacked black box by black box.
@@ -160,7 +160,7 @@ pseudo_influence <- function(X, pred, beta, tau) {
 
 # IPCW-tau score with weights 1 / G(t | X_i) from a Cox model for the censoring time given X,
 # fitted by the Breslow partial likelihood of the censorings before tau; mirrors
-# python/src/srppcox/_censoring.py. The weights differ across subjects at risk, so the
+# python/src/rspacox/_censoring.py. The weights differ across subjects at risk, so the
 # risk-set average is weighted as well, and the influence contributions include the
 # estimation of the censoring model (Lambda_C0 and gamma).
 
@@ -410,7 +410,7 @@ optimal_weight <- function(d, beta, unlabeled_fraction, rcond = 1e-12) {
 
 # ---------------------------------------------------------------------------- equation
 
-srpp_equation <- function(beta, d, fold_rows, weights) {
+rspa_equation <- function(beta, d, fold_rows, weights) {
   n <- nrow(d$X)
   K <- ncol(d$pred)
   total <- target_score(d, beta)
@@ -452,7 +452,7 @@ solve_root <- function(eq, start, tol, max_iter) {
 
 # Sandwich variance with the weights held fixed. Each labeled subject is scored with the
 # weight of its own fold; unlabeled subjects carry the fold-size weighted average weight.
-srpp_vcov <- function(d, beta, fold_rows, weights, average_weight) {
+rspa_vcov <- function(d, beta, fold_rows, weights, average_weight) {
   n <- nrow(d$X)
   m <- nrow(d$X_u)
   target <- target_influence(d, beta)

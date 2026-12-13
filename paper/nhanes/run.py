@@ -11,9 +11,9 @@ analysis) or from the reverse Kaplan-Meier estimator (``--censoring km``, the co
 Supplementary Material).
 
 Each split labels a random 20% of the pool and masks the outcomes of the rest, the unlabelled
-sample. Estimators: ``labelled`` (labelled-only), SRPP-Cox with ``luna``, ``nano`` and
+sample. Estimators: ``labelled`` (labelled-only), RSPA-Cox with ``luna``, ``nano`` and
 ``luna_nano`` (both), and the outcome-informed rules ``followup`` (the observed follow-up time) and
-``luna_outcome`` (Luna given the observed outcome). SRPP-Cox is the one-step estimator (``--solver
+``luna_outcome`` (Luna given the observed outcome). RSPA-Cox is the one-step estimator (``--solver
 one_step``, the paper's analysis) or the root of the estimating equation (``--solver root``, compared
 with the one-step estimator in Section S8). The splits are numbered 0-499; split -1 is ``full_pool``,
 the labelled-only estimator on the whole pool, the reference.
@@ -34,8 +34,8 @@ import sys
 import numpy as np
 import pandas as pd
 
-import srppcox
-from srppcox import _core
+import rspacox
+from rspacox import _core
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cohort import OUTPUT as COHORT, RISK_FACTORS  # noqa: E402
@@ -138,8 +138,8 @@ def _labelled(d: _core.Data):
     return fit.beta, np.sqrt(np.diag(_core.supervised_vcov(d, fit.beta)))
 
 
-def _srpp(d: _core.Data):
-    fit = srppcox.srppcox(d.X, d.time, d.event.astype(int), d.pred, d.X_u, d.pred_u, tau=TAU,
+def _rspa(d: _core.Data):
+    fit = rspacox.rspacox(d.X, d.time, d.event.astype(int), d.pred, d.X_u, d.pred_u, tau=TAU,
                           censoring=d.censoring, solver=_DATA["solver"])
     if not fit.converged:
         raise RuntimeError(fit.message)
@@ -170,7 +170,7 @@ def run_split(split: int) -> list[dict]:
     for method, columns in (("labelled", None), *RULES.items()):
         c = list(columns or (0,))
         d = _data(X[lab], time[lab], event[lab], pred[np.ix_(lab, c)], X[unl], pred[np.ix_(unl, c)])
-        rows += _rows(split, method, _labelled if columns is None else _srpp, d)
+        rows += _rows(split, method, _labelled if columns is None else _rspa, d)
     return rows
 
 
@@ -191,7 +191,7 @@ def main(argv=None) -> int:
     parser.add_argument("--censoring", choices=("cox", "km"), default="cox",
                         help="censoring weights: Cox model given X (default, the paper) or Kaplan-Meier")
     parser.add_argument("--solver", choices=("one_step", "root"), default="one_step",
-                        help="SRPP-Cox by one Newton step (default, the paper) or the root of the equation")
+                        help="RSPA-Cox by one Newton step (default, the paper) or the root of the equation")
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     suffix = ("_km" if args.censoring == "km" else "") + ("_root" if args.solver == "root" else "")

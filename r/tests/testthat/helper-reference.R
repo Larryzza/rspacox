@@ -38,7 +38,7 @@ fit_case <- function(r, case, censoring = "km") {
   spec <- reference_block(r, censoring)$cases[[case]]
   args <- c(r$data, list(tau = r$ref$tau, censoring = censoring, crossfit = spec$crossfit,
                          folds = if (spec$crossfit) r$folds else NULL, solver = spec$solver))
-  do.call(srppcox_fit, args)
+  do.call(rspacox_fit, args)
 }
 
 expect_close <- function(actual, expected, rtol, atol = 1e-10) {

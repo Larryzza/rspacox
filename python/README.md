@@ -1,6 +1,6 @@
-# srppcox (Python)
+# rspacox (Python)
 
-Safe and robust prediction-powered inference for the Cox model (SRPP-Cox). Labeled
+Robust and safe prediction-assisted inference for the Cox model (RSPA-Cox). Labeled
 subjects have follow-up and events; unlabeled subjects have covariates only. Both have
 predicted event times from one or more black boxes (machine learning models or LLMs).
 The working Cox model is fitted to the labeled data with an IPCW score truncated at `tau`,
@@ -9,15 +9,15 @@ and the predictions on both samples are used to reduce its variance.
 ## Install
 
 ```bash
-pip install "git+https://github.com/Larryzza/srppcox.git#subdirectory=python"
+pip install "git+https://github.com/Larryzza/rspacox.git#subdirectory=python"
 ```
 
 ## Example
 
 ```python
-from srppcox import srppcox
+from rspacox import rspacox
 
-fit = srppcox(
+fit = rspacox(
     X, time, event, pred,           # labeled: covariates, follow-up, event (0/1), predicted times
     X_unlabeled, pred_unlabeled,    # unlabeled: covariates, predicted times
     tau=10.0,

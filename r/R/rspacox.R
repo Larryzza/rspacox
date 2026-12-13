@@ -1,4 +1,4 @@
-#' SRPP-Cox: prediction-powered inference for the Cox model
+#' RSPA-Cox: prediction-assisted inference for the Cox model
 #'
 #' Fits the working Cox model to labeled data with the inverse-probability-of-censoring
 #' weighted (IPCW) Cox score truncated at `tau`, and uses predicted event times on the
@@ -30,11 +30,11 @@
 #' @param seed Optional seed for the random folds; the global random state is restored.
 #' @param solver `"one_step"` (one Newton step from the labeled-only estimate) or
 #'   `"root"` (the root of the estimating equation).
-#' @param control Output of [srppcox_control()].
+#' @param control Output of [rspacox_control()].
 #'
-#' @return An object of class `"srppcox"`, with methods `print`, `summary`, `coef`,
+#' @return An object of class `"rspacox"`, with methods `print`, `summary`, `coef`,
 #'   `vcov`, `confint`, and `nobs`. Its `supervised` element holds the labeled-only fit.
-#' @seealso [srppcox_fit()] for the matrix interface.
+#' @seealso [rspacox_fit()] for the matrix interface.
 #' @examples
 #' set.seed(1)
 #' n <- 200; m <- 600
@@ -44,13 +44,13 @@
 #' pred <- t_event * exp(rnorm(n + m, sd = 0.5))
 #' all <- data.frame(time = pmin(t_event, t_cens), status = as.integer(t_event <= t_cens),
 #'                   x1 = x[, 1], x2 = x[, 2], pred = pred)
-#' fit <- srppcox(survival::Surv(time, status) ~ x1 + x2, data = all[1:n, ],
+#' fit <- rspacox(survival::Surv(time, status) ~ x1 + x2, data = all[1:n, ],
 #'                unlabeled = all[-(1:n), ], pred = "pred", tau = 4)
 #' summary(fit)
 #' @export
-srppcox <- function(formula, data, unlabeled, pred, tau, censoring = c("km", "cox"),
+rspacox <- function(formula, data, unlabeled, pred, tau, censoring = c("km", "cox"),
                     crossfit = FALSE, n_folds = 5L, folds = NULL, seed = NULL,
-                    solver = c("one_step", "root"), control = srppcox_control()) {
+                    solver = c("one_step", "root"), control = rspacox_control()) {
   call <- match.call()
   solver <- match.arg(solver)
   censoring <- match.arg(censoring)
@@ -77,7 +77,7 @@ srppcox <- function(formula, data, unlabeled, pred, tau, censoring = c("km", "co
       stop(sprintf("unlabeled has no column '%s'", name), call. = FALSE)
     }
   }
-  fit <- srppcox_fit(X, y[, "time"], y[, "status"], as.matrix(data[, pred, drop = FALSE]),
+  fit <- rspacox_fit(X, y[, "time"], y[, "status"], as.matrix(data[, pred, drop = FALSE]),
                      X_u, as.matrix(unlabeled[, pred, drop = FALSE]), tau = tau,
                      censoring = censoring, crossfit = crossfit, n_folds = n_folds, folds = folds, seed = seed,
                      solver = solver, control = control)
@@ -86,10 +86,10 @@ srppcox <- function(formula, data, unlabeled, pred, tau, censoring = c("km", "co
   fit
 }
 
-#' SRPP-Cox, matrix interface
+#' RSPA-Cox, matrix interface
 #'
-#' The computation behind [srppcox()], with the same arguments as the Python function
-#' `srppcox.srppcox`.
+#' The computation behind [rspacox()], with the same arguments as the Python function
+#' `rspacox.rspacox`.
 #'
 #' @param X Labeled covariate matrix (n x p), without an intercept column.
 #' @param time,event Labeled follow-up times (positive) and event indicators (0/1).
@@ -97,13 +97,13 @@ srppcox <- function(formula, data, unlabeled, pred, tau, censoring = c("km", "co
 #'   positive, larger for a later event, `Inf` when no event is expected.
 #' @param X_unlabeled Unlabeled covariate matrix (m x p).
 #' @param pred_unlabeled Unlabeled predicted event times: a vector or an m x K matrix.
-#' @inheritParams srppcox
-#' @return An object of class `"srppcox"`; see [srppcox()].
+#' @inheritParams rspacox
+#' @return An object of class `"rspacox"`; see [rspacox()].
 #' @export
-srppcox_fit <- function(X, time, event, pred, X_unlabeled, pred_unlabeled, tau,
+rspacox_fit <- function(X, time, event, pred, X_unlabeled, pred_unlabeled, tau,
                         censoring = c("km", "cox"), crossfit = FALSE, n_folds = 5L,
                         folds = NULL, seed = NULL, solver = c("one_step", "root"),
-                        control = srppcox_control()) {
+                        control = rspacox_control()) {
   solver <- match.arg(solver)
   censoring <- match.arg(censoring)
   d <- validated_data(X, time, event, pred, X_unlabeled, pred_unlabeled, tau, censoring)
@@ -141,7 +141,7 @@ srppcox_fit <- function(X, time, event, pred, X_unlabeled, pred_unlabeled, tau,
   weights <- lapply(estimates, `[[`, "weight")
   average_weight <- Reduce(`+`, Map(function(rows, w) (length(rows) / n) * w,
                                     split$rows, weights))
-  eq <- function(beta) srpp_equation(beta, d, split$rows, weights)
+  eq <- function(beta) rspa_equation(beta, d, split$rows, weights)
   sol <- if (solver == "one_step") {
     solve_one_step(eq, beta_sup, d)
   } else {
@@ -149,9 +149,9 @@ srppcox_fit <- function(X, time, event, pred, X_unlabeled, pred_unlabeled, tau,
   }
   p <- ncol(d$X)
   if (sol$converged) {
-    vcov <- srpp_vcov(d, sol$beta, split$rows, weights, average_weight)
+    vcov <- rspa_vcov(d, sol$beta, split$rows, weights, average_weight)
   } else {
-    warning("SRPP-Cox did not converge: ", sol$message, call. = FALSE)
+    warning("RSPA-Cox did not converge: ", sol$message, call. = FALSE)
     vcov <- matrix(NA_real_, p, p)
   }
   dimnames(vcov) <- dimnames(vcov_sup) <- list(names, names)
@@ -170,10 +170,10 @@ srppcox_fit <- function(X, time, event, pred, X_unlabeled, pred_unlabeled, tau,
                   fold_sigma_a = lapply(estimates, `[[`, "sigma_a"),
                   fold_gamma = lapply(estimates, `[[`, "gamma")),
     call = match.call()
-  ), class = "srppcox")
+  ), class = "rspacox")
 }
 
-#' Control settings for SRPP-Cox
+#' Control settings for RSPA-Cox
 #'
 #' @param tol Tolerance of the root solver (`solver = "root"`).
 #' @param max_iter Maximum number of iterations of the root solver.
@@ -181,7 +181,7 @@ srppcox_fit <- function(X, time, event, pred, X_unlabeled, pred_unlabeled, tau,
 #'   auxiliary influences is singular.
 #' @return A list of settings.
 #' @export
-srppcox_control <- function(tol = 1e-8, max_iter = 1000L, rcond = 1e-12) {
+rspacox_control <- function(tol = 1e-8, max_iter = 1000L, rcond = 1e-12) {
   list(tol = tol, max_iter = max_iter, rcond = rcond)
 }
 

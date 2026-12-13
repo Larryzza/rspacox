@@ -26,7 +26,7 @@ with ``dM_i = dN_i - R_i(t) exp(beta' X_i) dLambda*(t)``, ``dLambda* = d(n^{-1} 
 ``h = E[int_0^tau Lambda_C(t- | X) {X - e(t)} X' dM^{T*}(t)]``, and ``s_C0``, ``e_C``, ``I_C`` the
 risk-set quantities and information of the censoring Cox model. Without covariates in the
 censoring model, ``exp(gamma' X) = 1``, the third line vanishes and the second is the reverse
-Kaplan--Meier term ``int kappa(u) / y(u) dM^C_i(u)`` of the Kaplan--Meier target score in :mod:`srppcox._scores`.
+Kaplan--Meier term ``int kappa(u) / y(u) dM^C_i(u)`` of the Kaplan--Meier target score in :mod:`rspacox._scores`.
 
 Ties follow the Breslow convention: subjects with time ``>= t`` are at risk at ``t`` (also in the
 censoring model, so a subject whose event is tied with a censoring stays at risk for it), and
