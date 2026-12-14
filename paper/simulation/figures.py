@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Simulation figures of the paper (Figs 1-4 and Supplementary Figs S1 and S2).
+"""Simulation figures of the paper (Figs 1-3 and Supplementary Figs S1 and S2).
 
     python simulation/figures.py [--results DIR]
 
 Reads the replicate estimates and ``summary/metrics.csv`` (run ``summarize.py`` first) and
-writes PDF files to ``results/simulation/figures/``:
+writes PDF files to ``results/simulation/figures/``. Each figure has one panel per setting,
+titled with the setting and a short description; the captions of the paper give the inputs
+of the prediction rules.
 
-- ``figure<k>_setting<k>.pdf``, k = 1-4: one figure per setting. (a) Estimates of the X1
-  coefficient for n = 500, m = 3000 and 25% censoring; (b) mean squared error ratios for the
-  X1 coefficient against m, for n = 200 and 500 and 25% censoring. The legend gives the
-  inputs of the prediction rules; the captions of the paper define Z and tau;
-- ``figure5_coverage.pdf``: coverage of beta_tau^* for the X1 coefficient, Settings 1-4,
-  n = 500, m = 3000, 25% censoring;
+- ``figure1_distributions.pdf``: estimates of the X1 coefficient, n = 500, m = 3000 and 25%
+  censoring;
+- ``figure2_mse_ratios.pdf``: mean squared error ratios of the labelled-only estimator to
+  RSPA-Cox for the X1 coefficient against m, for n = 200 and 500 and 25% censoring;
+- ``figure3_coverage.pdf``: coverage of beta_tau^* for the X1 coefficient, n = 200 and 500,
+  m = 3000 and 25% censoring;
 - ``figureS1_coverage_25.pdf``, ``figureS2_coverage_50.pdf``: coverage for both
-  coefficients, Settings 1-4, n = 500, m = 3000, at 25% and 50% censoring.
+  coefficients, n = 200 and 500, m = 3000, at 25% and 50% censoring.
 """
 
 from __future__ import annotations
@@ -37,21 +39,21 @@ from design import TITLES  # noqa: E402
 from summarize import RESULTS, load  # noqa: E402
 
 INK, MUTED, GRID, GRAY = "#0b0b0b", "#52514e", "#e6e5e1", "#6b6a65"
-RULE_STYLE = {"rule1": ("#2a78d6", "s"), "rule2": ("#1baf7a", "D"), "joint": ("#eb6834", "P")}
-RULE_INPUTS = {"s4": (r"$(X, X_2^2)$", r"$(X, X_1X_2)$")}
-DEFAULT_INPUTS = (r"$(X, Z_1)$", r"$(X, Z_2)$")
+RULE_STYLE = {"labelled": (GRAY, "o"), "rule1": ("#2a78d6", "s"), "rule2": ("#1baf7a", "D"),
+              "joint": ("#eb6834", "P")}
+MARKER_SIZE = {"o": 6, "s": 6, "D": 5.5, "P": 7.5}
+SERIES = [("labelled", "Labelled only", False), ("rspa_rule1", "Rule 1", True),
+          ("rspa_rule2", "Rule 2", True), ("rspa_joint", "Joint", True)]
+DESCRIPTIONS = {"s1": "correctly specified", "s2": "non-proportional hazards",
+                "s3": "omitted covariates", "s4": "nonlinear effects"}
+SETTINGS = ("s1", "s2", "s3", "s4")
 MSE_TICK_STEP = {"s1": 0.3}  # grid of the mean squared error axis from 1.0; others choose a step
+COVERAGE_LIMITS, COVERAGE_TICKS = (0.90, 1.00), (0.90, 0.92, 0.94, 0.96, 0.98, 1.00)
+DASH = (0, (5, 3))
 
 
-def _series(setting: str | None) -> list[tuple[str, str, str, bool]]:
-    """Methods with legend labels; ``setting=None`` leaves out the inputs of the rules."""
-
-    inputs = ("", "") if setting is None else tuple(
-        " " + x for x in RULE_INPUTS.get(setting, DEFAULT_INPUTS))
-    return [("labelled", "Labelled only", GRAY, False),
-            ("rspa_rule1", f"RSPA-Cox, rule 1{inputs[0]}", RULE_STYLE["rule1"][0], True),
-            ("rspa_rule2", f"RSPA-Cox, rule 2{inputs[1]}", RULE_STYLE["rule2"][0], True),
-            ("rspa_joint", "RSPA-Cox, joint", RULE_STYLE["joint"][0], True)]
+def _style_of(method: str) -> tuple[str, str]:
+    return RULE_STYLE[method.split("_")[-1]]
 
 
 def _style(axis) -> None:
@@ -66,14 +68,14 @@ def _style(axis) -> None:
 
 def _setup() -> None:
     plt.rcParams.update({"font.size": 9, "axes.labelsize": 9, "xtick.labelsize": 8.5,
-                         "ytick.labelsize": 8.5, "legend.fontsize": 8.3, "pdf.fonttype": 42,
+                         "ytick.labelsize": 8.5, "legend.fontsize": 8.5, "pdf.fonttype": 42,
                          "font.family": "DejaVu Sans"})
 
 
-def _title(axis, text: str) -> None:
-    axis.annotate(text, xy=(0, 1), xycoords="axes fraction", xytext=(0, 5),
-                  textcoords="offset points", fontsize=9.5, fontweight="bold", color=INK,
-                  ha="left", va="bottom")
+def _panel_title(axis, k: int, setting: str, offset: float = 5) -> None:
+    axis.annotate(f"({'abcd'[k]}) {TITLES[setting]}: {DESCRIPTIONS[setting]}", xy=(0, 1),
+                  xycoords="axes fraction", xytext=(0, offset), textcoords="offset points",
+                  fontsize=9, fontweight="bold", color=INK, ha="left", va="bottom")
 
 
 def _save(figure, path: Path) -> Path:
@@ -83,20 +85,33 @@ def _save(figure, path: Path) -> Path:
     return path
 
 
+def _marker_handle(method: str, label: str, filled: bool, line: bool = False) -> Line2D:
+    color, marker = _style_of(method)
+    return Line2D([], [], color=color, marker=marker, linewidth=1.8 if line else 0,
+                  markersize=MARKER_SIZE[marker], markerfacecolor=color if filled else "white",
+                  markeredgecolor="white" if filled else color,
+                  markeredgewidth=0.6 if filled else 1.1, label=label)
+
+
+def _legend(figure, handles) -> None:
+    figure.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False,
+                  bbox_to_anchor=(0.5, 0.0), columnspacing=1.6, handlelength=2.0)
+
+
 def _violins(axis, data: pd.DataFrame, setting: str, n: int, m: int, censoring: float,
              coefficient: str) -> None:
-    series = _series(setting)
-    offsets = np.linspace(-0.34, 0.34, len(series))
+    offsets = np.linspace(-0.34, 0.34, len(SERIES))
     width = 0.8 * (offsets[1] - offsets[0])
     cell = data[(data.setting == setting) & (data.n == n) & (data.m == m)
                 & np.isclose(data.censoring, censoring) & (data.coefficient == coefficient)
                 & (data.message == "")]
     star = cell.star.iloc[0]
-    axis.axhline(star, color=INK, linestyle=(0, (5, 3)), linewidth=1.0, zorder=1)
+    axis.axhline(star, color=INK, linestyle=DASH, linewidth=1.0, zorder=1)
     axis.annotate(f"{star:.2f}", xy=(1.02, star), xycoords=("axes fraction", "data"),
                   va="center", fontsize=7.5, color=INK)
     extent = []
-    for x, (method, _, color, filled) in zip(offsets, series):
+    for x, (method, _, filled) in zip(offsets, SERIES):
+        color = _style_of(method)[0]
         values = cell[cell.method == method].estimate.to_numpy()
         extent += [values.min(), values.max()]
         body = axis.violinplot([values], positions=[x], widths=width, showextrema=False)["bodies"][0]
@@ -117,26 +132,46 @@ def _violins(axis, data: pd.DataFrame, setting: str, n: int, m: int, censoring: 
     step = ticks[1] - ticks[0]
     axis.set_ylim(ticks[ticks <= low - pad].max() if (ticks <= low - pad).any() else ticks[0] - step,
                   ticks[ticks >= high + pad].min() if (ticks >= high + pad).any() else ticks[-1] + step)
-    axis.set_ylabel(rf"Estimate of $X_{coefficient[1]}$ coefficient", color=INK)
+
+
+def distributions(data: pd.DataFrame, path: Path, n=500, m=3000, censoring=0.25,
+                  coefficient="X1") -> Path:
+    """Estimates of one coefficient in Settings 1-4, one panel per setting."""
+
+    _setup()
+    figure, axes = plt.subplots(2, 2, figsize=(6.6, 5.4),
+                                gridspec_kw={"wspace": 0.3, "hspace": 0.32})
+    for k, (axis, setting) in enumerate(zip(axes.flat, SETTINGS)):
+        _violins(axis, data, setting, n, m, censoring, coefficient)
+        _panel_title(axis, k, setting)
+    figure.supylabel(rf"Estimate of $X_{coefficient[1]}$ coefficient", x=0.02, fontsize=9,
+                     color=INK)
+    figure.subplots_adjust(left=0.1, right=0.95, top=0.94, bottom=0.11)
+    handles = [Patch(facecolor="white", edgecolor=GRAY, linewidth=1.1, label="Labelled only")]
+    handles += [Patch(facecolor=_style_of(method)[0], edgecolor=_style_of(method)[0], label=label)
+                for method, label, filled in SERIES if filled]
+    handles.append(Line2D([], [], color=INK, linestyle=DASH, linewidth=1.0, label="Target"))
+    _legend(figure, handles)
+    return _save(figure, path)
 
 
 def _mse_lines(axes, metrics: pd.DataFrame, setting: str, censoring: float,
                coefficient: str, sizes=(200, 500), ms=(1000, 3000)) -> None:
     rows = metrics[(metrics.group == "rspa") & np.isclose(metrics.censoring, censoring)
                    & (metrics.coefficient == coefficient) & (metrics.setting == setting)]
-    series = [s for s in _series(setting) if s[0] != "labelled"]
     for k, (axis, n) in enumerate(zip(axes, sizes)):
         axis.axhline(1.0, color=MUTED, linestyle=(0, (4, 3)), linewidth=0.9, zorder=1)
-        for method, _, color, _ in series:
+        for method, _, filled in SERIES:
+            if not filled:
+                continue
+            color, marker = _style_of(method)
             values = [rows[(rows.n == n) & (rows.m == u) & (rows.method == method)].mse_ratio.iloc[0]
                       for u in ms]
-            axis.plot(range(len(ms)), values, color=color, marker=RULE_STYLE[method.split("_")[-1]][1],
-                      markersize=5.5, linewidth=1.8, markeredgecolor="white", markeredgewidth=0.6,
-                      zorder=3)
-        axis.set_title(f"$n = {n}$", fontsize=9, color=INK)
+            axis.plot(range(len(ms)), values, color=color, marker=marker, markersize=5.5,
+                      linewidth=1.8, markeredgecolor="white", markeredgewidth=0.6, zorder=3)
+        axis.set_title(f"$n = {n}$", fontsize=8.5, color=INK, pad=3)
         axis.set_xticks(range(len(ms)), [f"{u:,}" for u in ms])
         axis.set_xlim(-0.4, len(ms) - 0.6)
-        axis.set_xlabel("Unlabelled size $m$", color=INK)
         _style(axis)
         if k:
             axis.tick_params(labelleft=False)
@@ -153,80 +188,74 @@ def _mse_lines(axes, metrics: pd.DataFrame, setting: str, censoring: float,
                 break
     axes[0].set_yticks(np.round(ticks, 1))
     axes[0].set_ylim(low, ticks[-1])
-    axes[0].set_ylabel("Mean squared error ratio", color=INK)
 
 
-def setting_figure(data: pd.DataFrame, metrics: pd.DataFrame, setting: str,
-                   path: Path, n=500, m=3000, censoring=0.25, coefficient="X1") -> Path:
-    """Estimates (left) and mean squared error ratios (right) for one setting."""
+def mse_ratios(metrics: pd.DataFrame, path: Path, censoring=0.25, coefficient="X1") -> Path:
+    """Mean squared error ratios against m for n = 200 and 500, one panel per setting."""
 
     _setup()
-    figure = plt.figure(figsize=(7.6, 2.95))
-    grid = figure.add_gridspec(1, 4, width_ratios=[1.25, 0.42, 1, 1], wspace=0.12)
-    violin = figure.add_subplot(grid[0, 0])
-    mse_axes = [figure.add_subplot(grid[0, 2])]
-    mse_axes.append(figure.add_subplot(grid[0, 3], sharey=mse_axes[0]))
-    _violins(violin, data, setting, n, m, censoring, coefficient)
-    _mse_lines(mse_axes, metrics, setting, censoring, coefficient)
-    figure.subplots_adjust(left=0.09, right=0.99, top=0.86, bottom=0.3)
-    for axis, label in ((violin, "(a)"), (mse_axes[0], "(b)")):
-        position = axis.get_position()
-        figure.text(position.x0 - (0.075 if axis is violin else 0.07), position.y1 + 0.075, label,
-                    ha="left", va="bottom", fontsize=9.5, fontweight="bold", color=INK)
-    handles = []
-    for method, label, color, filled in _series(setting):
-        if filled:
-            handles.append(Line2D([], [], color=color, marker=RULE_STYLE[method.split("_")[-1]][1],
-                                  linewidth=1.8, markersize=5.5, markeredgecolor="white",
-                                  markeredgewidth=0.6, label=label))
-        else:
-            handles.append(Patch(facecolor="white", edgecolor=color, linewidth=1.1, label=label))
-    handles.append(Line2D([], [], color=INK, linestyle=(0, (5, 3)), linewidth=1.0, label="Target"))
-    figure.legend(handles=handles, loc="lower center", ncol=3, frameon=False,
-                  bbox_to_anchor=(0.5, 0.0), columnspacing=1.6, handlelength=2.0)
+    figure = plt.figure(figsize=(6.6, 5.6))
+    outer = figure.add_gridspec(2, 2, wspace=0.22, hspace=0.62)
+    for k, setting in enumerate(SETTINGS):
+        inner = outer[k // 2, k % 2].subgridspec(1, 2, wspace=0.1)
+        first = figure.add_subplot(inner[0, 0])
+        axes = [first, figure.add_subplot(inner[0, 1], sharey=first)]
+        _mse_lines(axes, metrics, setting, censoring, coefficient)
+        _panel_title(first, k, setting, offset=17)
+    figure.supylabel("Mean squared error ratio", x=0.02, fontsize=9, color=INK)
+    figure.supxlabel("Unlabelled size $m$", y=0.075, fontsize=9, color=INK)
+    figure.subplots_adjust(left=0.1, right=0.98, top=0.91, bottom=0.15)
+    _legend(figure, [_marker_handle(method, label, True, line=True)
+                     for method, label, filled in SERIES if filled])
     return _save(figure, path)
 
 
-def coverage(metrics: pd.DataFrame, settings, path: Path, n=500, m=3000, censoring=0.25,
-             coefficients=("X1",), layout=None) -> Path:
+def coverage(metrics: pd.DataFrame, path: Path, m=3000, censoring=0.25,
+             coefficients=("X1",), sizes=(200, 500)) -> Path:
+    """Coverage of 95% Wald intervals by labelled size, one panel per setting."""
+
     _setup()
-    rows = metrics[(metrics.group == "rspa") & (metrics.n == n) & (metrics.m == m)
+    rows = metrics[(metrics.group == "rspa") & (metrics.m == m)
                    & np.isclose(metrics.censoring, censoring)]
-    rows_, cols = layout or ((2, 2) if len(settings) == 4 else (1, len(settings)))
-    width = 5.4 if len(settings) == 1 else 7.6 * max(1.0, cols / 2 * 0.93 * len(coefficients) / 2
-                                                     if rows_ == 1 else cols / 2 * 0.93)
-    figure, axes = plt.subplots(rows_, cols, figsize=(width, 3.4 if rows_ == 1 else 5.6),
-                                sharey=True, squeeze=False,
-                                gridspec_kw={"wspace": 0.18, "hspace": 0.45})
-    for axis, setting in zip(axes.flat, settings):
-        series = _series(setting)
-        width = 0.8 / len(series)
-        for g, coefficient in enumerate(coefficients):
-            for k, (method, _, color, filled) in enumerate(series):
-                p = rows[(rows.setting == setting) & (rows.method == method)
+    single = len(coefficients) == 1
+    figure, axes = plt.subplots(2, 2, figsize=(6.6, 4.8 if single else 5.4), sharey=True,
+                                gridspec_kw={"wspace": 0.1, "hspace": 0.4 if single else 0.55})
+    groups = [(c, n) for c in coefficients for n in sizes]
+    offsets = np.linspace(-0.27, 0.27, len(SERIES))
+    for k, (axis, setting) in enumerate(zip(axes.flat, SETTINGS)):
+        axis.axhline(0.95, color=INK, linestyle=DASH, linewidth=1.0, zorder=1)
+        for g, (coefficient, n) in enumerate(groups):
+            for x, (method, _, filled) in zip(offsets, SERIES):
+                color, marker = _style_of(method)
+                p = rows[(rows.setting == setting) & (rows.method == method) & (rows.n == n)
                          & (rows.coefficient == coefficient)].coverage.iloc[0]
-                axis.bar(g + (k - (len(series) - 1) / 2) * width, p, width=width * 0.9,
-                         color=color if filled else "white", edgecolor=color, linewidth=1.2, zorder=2)
-        axis.axhline(0.95, color=INK, linestyle=(0, (5, 3)), linewidth=1.0, zorder=4)
-        axis.set_xticks(range(len(coefficients)), [f"$X_{c[1]}$ coefficient" for c in coefficients])
-        axis.set_xlim(-0.55, len(coefficients) - 0.45)
-        if len(coefficients) == 1:
-            axis.set_xticks([])
-        axis.set_ylim(0, 1)
-        axis.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
+                axis.plot(g + x, p, marker=marker, markersize=MARKER_SIZE[marker], linestyle="none",
+                          markerfacecolor=color if filled else "white",
+                          markeredgecolor="white" if filled else color,
+                          markeredgewidth=0.6 if filled else 1.1, zorder=3)
+        for g in range(1, len(groups)):
+            if groups[g][0] != groups[g - 1][0]:
+                axis.axvline(g - 0.5, color=GRID, linewidth=1.0, zorder=0)
+        axis.set_xticks(range(len(groups)), [f"{n}" for _, n in groups])
+        axis.set_xlim(-0.5, len(groups) - 0.5)
+        axis.set_ylim(*COVERAGE_LIMITS)
+        axis.set_yticks(COVERAGE_TICKS)
         _style(axis)
-        _title(axis, TITLES[setting])
-    for axis in axes[:, 0]:
-        axis.set_ylabel("Coverage of 95% Wald interval", color=INK)
-    handles = [Patch(facecolor=color if filled else "white", edgecolor=color, linewidth=1.2, label=label)
-               for _, label, color, filled in _series(settings[0] if len(settings) == 1 else None)]
-    handles.append(Line2D([], [], color=INK, linestyle=(0, (5, 3)), linewidth=1.0, label="Nominal 0.95"))
-    figure.subplots_adjust(left=0.13 if len(settings) == 1 else 0.08, right=0.98,
-                           top=0.8 if rows_ == 1 else 0.93,
-                           bottom=(0.3 if len(settings) == 1 else 0.27 if len(coefficients) > 1
-                                   else 0.22) if rows_ == 1 else 0.15)
-    figure.legend(handles=handles, loc="lower center", ncol=3, frameon=False,
-                  bbox_to_anchor=(0.5, 0.0), columnspacing=1.6, handlelength=1.6)
+        if not single:
+            for c, coefficient in enumerate(coefficients):
+                centre = (c * len(sizes) + (len(sizes) - 1) / 2 + 0.5) / len(groups)
+                axis.annotate(f"$X_{coefficient[1]}$ coefficient", xy=(centre, 0),
+                              xycoords="axes fraction", xytext=(0, -21),
+                              textcoords="offset points", ha="center", va="top", fontsize=8.5,
+                              color=INK)
+        _panel_title(axis, k, setting)
+    figure.supylabel("Coverage of 95% Wald interval", x=0.02, fontsize=9, color=INK)
+    figure.supxlabel("Labelled size $n$", y=0.06 if single else 0.065, fontsize=9, color=INK)
+    figure.subplots_adjust(left=0.1, right=0.98, top=0.93 if single else 0.94,
+                           bottom=0.15 if single else 0.17)
+    handles = [_marker_handle(method, label, filled) for method, label, filled in SERIES]
+    handles.append(Line2D([], [], color=INK, linestyle=DASH, linewidth=1.0, label="Nominal 0.95"))
+    _legend(figure, handles)
     return _save(figure, path)
 
 
@@ -238,13 +267,12 @@ def main(argv=None) -> int:
     data, _ = load(args.results)
     metrics = pd.read_csv(args.results / "summary" / "metrics.csv")
     out = args.results / "figures"
-    settings = ("s1", "s2", "s3", "s4")
-    written = [setting_figure(data, metrics, s, out / f"figure{k}_setting{k}.pdf")
-               for k, s in enumerate(settings, start=1)]
-    written += [
-        coverage(metrics, settings, out / "figure5_coverage.pdf", layout=(1, 4)),
-        coverage(metrics, settings, out / "figureS1_coverage_25.pdf", coefficients=("X1", "X2")),
-        coverage(metrics, settings, out / "figureS2_coverage_50.pdf", censoring=0.5,
+    written = [
+        distributions(data, out / "figure1_distributions.pdf"),
+        mse_ratios(metrics, out / "figure2_mse_ratios.pdf"),
+        coverage(metrics, out / "figure3_coverage.pdf"),
+        coverage(metrics, out / "figureS1_coverage_25.pdf", coefficients=("X1", "X2")),
+        coverage(metrics, out / "figureS2_coverage_50.pdf", censoring=0.5,
                  coefficients=("X1", "X2")),
     ]
     for path in written:

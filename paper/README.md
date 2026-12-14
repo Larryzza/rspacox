@@ -41,10 +41,11 @@ does not resume a file written with the other choice.
 
 | Output (`results/simulation/`) | Paper |
 |---|---|
-| `summary/table1.tex` | Table 1 |
-| `figures/figure1_setting1.pdf` ... `figures/figure4_setting4.pdf` | Figs 1-4 (Settings 1-4) |
-| `figures/figure5_coverage.pdf` | Fig. 5 |
-| `summary/table_s1.tex` | Table S1 (Settings 1-4) |
+| `summary/table1.tex` | Table S1 |
+| `figures/figure1_distributions.pdf` | Fig. 1 (estimates, Settings 1-4) |
+| `figures/figure2_mse_ratios.pdf` | Fig. 2 (mean squared error ratios) |
+| `figures/figure3_coverage.pdf` | Fig. 3 (coverage, n = 200 and 500) |
+| `summary/table_s1.tex` | Table S2 (Settings 1-4) |
 | `figures/figureS1_coverage_25.pdf`, `figures/figureS2_coverage_50.pdf` | Figs S1 and S2 |
 | `summary/root_vs_onestep.csv`, `summary/root_failures.csv` | Section S8, root of the estimating equation |
 | `summary/metrics.csv` (all groups) | bias, coverage and standard errors quoted in the text |
