@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""Predictions of the language models (Section S11 of the Supplementary Material).
+"""Predictions of the language models (Section 4.1 and Section S9 of the Supplementary Material).
 
-    python nhanes/llm.py preview [--outcome] [--seqn SEQN]
-    OPENROUTER_API_KEY=... python nhanes/llm.py query --model openai/gpt-6-luna [--outcome] [--workers 8]
-    python nhanes/llm.py parse --model openai/gpt-6-luna [--outcome] --output nhanes/predictions/luna.csv
+    python nhanes/llm.py preview [--surrogate-sd SIGMA] [--seqn SEQN]
+    OPENROUTER_API_KEY=... python nhanes/llm.py query --model openai/gpt-6-luna [--surrogate-sd SIGMA] [--workers 8]
+    python nhanes/llm.py parse --model openai/gpt-6-luna [--surrogate-sd SIGMA] --output nhanes/predictions/luna.csv
 
 ``preview`` prints the request for one participant. ``query`` sends one request per participant of
 ``data/nhanes/cohort.csv`` to the OpenRouter chat completions endpoint (temperature 0, no
 reasoning, at most 300 output tokens) and appends the replies to
-``data/nhanes/llm/<model>[-outcome].jsonl``; a rerun sends only the missing ones. ``parse`` turns
-the replies into the death probabilities at 2, 4, 6, 8 and 12 years, one row per participant.
-``--outcome`` adds the observed follow-up to the request, for the outcome-informed rule.
+``data/nhanes/llm/<model>[-surrogate<SIGMA>].jsonl``; a rerun sends only the missing ones. ``parse``
+turns the replies into the death probabilities at 2, 4, 6, 8 and 12 years, one row per participant.
+``--surrogate-sd SIGMA`` adds to the request the artificial surrogate T + SIGMA |e| of Section 4.1, with
+the event indicator, and the system prompt asks the model to use it; e is standard normal, drawn
+once per participant in the order of SEQN with SURROGATE_SEED, so that every SIGMA scales the same
+draws.
 
 The predictions used in the paper are in ``nhanes/predictions/``. Replies at temperature 0 can
 still vary between runs and over time, so a new query gives similar but not identical values.
@@ -38,6 +41,7 @@ from cohort import OUTPUT as COHORT
 API = "https://openrouter.ai/api/v1/chat/completions"
 REPLIES = COHORT.parent / "llm"
 HORIZONS = (2, 4, 6, 8, 12)
+SURROGATE_SEED = 20261211
 
 SYSTEM_PROMPT = """You are an experienced clinical epidemiologist. You will be given the
 baseline characteristics of one adult, aged 40 to 79, who took part in the US National Health
@@ -54,7 +58,7 @@ recorded. Do not ask questions and do not use tools.
 
 Respond with a single JSON object and nothing else, of the form
 {"p_death_2y": <number between 0 and 1>, "p_death_4y": <number between 0 and 1>, "p_death_6y": <number between 0 and 1>, "p_death_8y": <number between 0 and 1>, "p_death_12y": <number between 0 and 1>, "median_survival_years": <positive number>}"""
-OUTCOME_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(
+SURROGATE_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(
     "Base the estimates on the characteristics given;",
     "The record may include the follow-up observed after the examination; use it. Base the estimates on the "
     "information given;")
@@ -84,8 +88,18 @@ def _coded(value, codes: dict) -> str:
     return "not available" if _missing(value) else codes.get(value, "not available")
 
 
-def describe(row: pd.Series, outcome: bool = False) -> str:
-    """The user message: one participant's characteristics, in a fixed order and wording."""
+def surrogate_followup(cohort: pd.DataFrame, sd: float) -> pd.Series:
+    """The surrogate T + sd |e| of every participant of the cohort, indexed like the cohort."""
+
+    order = np.argsort(cohort["SEQN"].to_numpy(), kind="stable")
+    standard = np.empty(len(cohort))
+    standard[order] = np.abs(np.random.default_rng(SURROGATE_SEED).standard_normal(len(cohort)))
+    return cohort["followup_years"] + sd * standard
+
+
+def describe(row: pd.Series, followup: float | None = None) -> str:
+    """The user message: one participant's characteristics, in a fixed order and wording, followed,
+    if ``followup`` is given, by that time (the surrogate) and the vital status."""
 
     alcohol = row.alcohol_drinks_per_day
     lines = [
@@ -123,8 +137,8 @@ def describe(row: pd.Series, outcome: bool = False) -> str:
         f"Alkaline phosphatase: {_value(row.alp, '{:.0f}', 'U/L')}",
     ]
     text = "Characteristics of the person:\n" + "\n".join(f"- {line}" for line in lines)
-    if outcome:
-        t = float(row.followup_years)
+    if followup is not None:
+        t = float(followup)
         when = "less than 0.1 years" if t < 0.05 else f"{t:.1f} years"
         line = (f"- Died from any cause {when} after the examination." if row.death == 1 else
                 f"- Alive at the end of follow-up, {when} after the examination.")
@@ -132,10 +146,11 @@ def describe(row: pd.Series, outcome: bool = False) -> str:
     return text
 
 
-def request_body(row: pd.Series, model: str, outcome: bool = False) -> dict:
+def request_body(row: pd.Series, model: str, followup: float | None = None) -> dict:
+    system = SYSTEM_PROMPT if followup is None else SURROGATE_SYSTEM_PROMPT
     return {"model": model,
-            "messages": [{"role": "system", "content": OUTCOME_SYSTEM_PROMPT if outcome else SYSTEM_PROMPT},
-                         {"role": "user", "content": describe(row, outcome)}],
+            "messages": [{"role": "system", "content": system},
+                         {"role": "user", "content": describe(row, followup)}],
             "reasoning": {"effort": "none"}, "max_tokens": 300, "temperature": 0}
 
 
@@ -157,8 +172,13 @@ def parse(content: str | None) -> tuple[list[float], bool]:
 
 # ---------------------------------------------------------------------------- commands
 
-def _replies_path(model: str, outcome: bool) -> Path:
-    return REPLIES / (re.sub(r"[^A-Za-z0-9.]+", "-", model) + ("-outcome" if outcome else "") + ".jsonl")
+def _replies_path(model: str, sd: float | None = None) -> Path:
+    tag = f"-surrogate{sd:g}" if sd is not None else ""
+    return REPLIES / (re.sub(r"[^A-Za-z0-9.]+", "-", model) + tag + ".jsonl")
+
+
+def _followups(cohort: pd.DataFrame, sd: float | None) -> pd.Series:
+    return surrogate_followup(cohort, sd) if sd is not None else pd.Series([None] * len(cohort), index=cohort.index)
 
 
 def _send(body: dict, key: str) -> dict:
@@ -189,7 +209,8 @@ def query(args) -> None:
     if not key:
         sys.exit("set OPENROUTER_API_KEY")
     cohort = pd.read_csv(COHORT)
-    path = _replies_path(args.model, args.outcome)
+    followups = _followups(cohort, args.surrogate_sd)
+    path = _replies_path(args.model, args.surrogate_sd)
     path.parent.mkdir(parents=True, exist_ok=True)
     done = set()
     if path.exists():
@@ -200,11 +221,13 @@ def query(args) -> None:
     todo = cohort[~cohort.SEQN.isin(done)]
     print(f"{len(todo)} requests to send", flush=True)
 
-    def one(row):
-        return {"SEQN": int(row.SEQN), **_send(request_body(row, args.model, args.outcome), key)}
+    def one(item):
+        index, row = item
+        body = request_body(row, args.model, followups[index])
+        return {"SEQN": int(row.SEQN), **_send(body, key)}
 
     with path.open("a") as handle, ThreadPoolExecutor(args.workers) as pool:
-        for k, record in enumerate(pool.map(one, (row for _, row in todo.iterrows())), start=1):
+        for k, record in enumerate(pool.map(one, todo.iterrows()), start=1):
             handle.write(json.dumps(record) + "\n")
             if k % 500 == 0 or k == len(todo):
                 handle.flush()
@@ -213,7 +236,7 @@ def query(args) -> None:
 
 def parse_replies(args) -> None:
     replies = {}
-    for line in _replies_path(args.model, args.outcome).read_text().splitlines():
+    for line in _replies_path(args.model, args.surrogate_sd).read_text().splitlines():
         record = json.loads(line)
         if record.get("content") is not None or record["SEQN"] not in replies:
             replies[record["SEQN"]] = record
@@ -230,8 +253,9 @@ def parse_replies(args) -> None:
 
 def preview(args) -> None:
     cohort = pd.read_csv(COHORT)
-    row = cohort.iloc[0] if args.seqn is None else cohort[cohort.SEQN == args.seqn].iloc[0]
-    body = request_body(row, "<model>", args.outcome)
+    index = 0 if args.seqn is None else int(np.flatnonzero(cohort.SEQN == args.seqn)[0])
+    row = cohort.iloc[index]
+    body = request_body(row, "<model>", _followups(cohort, args.surrogate_sd).iloc[index])
     print(body["messages"][0]["content"], "\n", body["messages"][1]["content"], sep="\n")
 
 
@@ -248,8 +272,10 @@ def main(argv=None) -> int:
     r.add_argument("--model", required=True)
     r.add_argument("--output", type=Path, required=True)
     for sub in (p, q, r):
-        sub.add_argument("--outcome", action="store_true")
+        sub.add_argument("--surrogate-sd", type=float, help="the artificial surrogate T + SIGMA |e| (Section 4.1)")
     args = parser.parse_args(argv)
+    if args.surrogate_sd is not None and not args.surrogate_sd >= 0:
+        parser.error("--surrogate-sd must be non-negative")
     {"preview": preview, "query": query, "parse": parse_replies}[args.command](args)
     return 0
 

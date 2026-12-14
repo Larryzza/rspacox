@@ -15,7 +15,7 @@ for setting in s1 s2 s3 s4; do
   if [ "$RECOMPUTE_REFERENCES" = 1 ]; then recompute=(--recompute-references); fi
   for n in 200 500; do
     "$PYTHON" simulation/run.py --setting "$setting" --n "$n" --replicates "$REPLICATES" \
-      --workers "$WORKERS" --censoring cox ${recompute[@]+"${recompute[@]}"}
+      --workers "$WORKERS" ${recompute[@]+"${recompute[@]}"}
     recompute=()
   done
 done

@@ -6,7 +6,7 @@
 Reads ``results/simulation/<setting>_n<n>.csv`` and ``references_<setting>.json`` and writes,
 in ``results/simulation/summary/``:
 
-- ``targets.csv``, ``table1.tex``: partial-likelihood limits and beta_tau^*, Settings 1-4 (Table 1);
+- ``targets.csv``, ``table1.tex``: partial-likelihood limits and beta_tau^*, Settings 1-4 (Table S1);
 - ``metrics.csv``: for every method group, setting, n, m, censoring level, coefficient and
   method, the number of replicates, mean estimate, bias over the empirical standard deviation,
   mean squared error around beta_tau^* and its ratio to that of the labelled-only estimator,
@@ -14,7 +14,7 @@ in ``results/simulation/summary/``:
   deviation;
 - ``table_s1.tex``: mean squared error ratios of RSPA-Cox in Settings 1-4 (Table S2);
 - ``root_vs_onestep.csv``: root and one-step solutions compared on the same replicates
-  (Section S8), with the root's failures in ``root_failures.csv``.
+  (Section S7), with the root's failures in ``root_failures.csv``.
 
 Method groups: ``rspa`` (labelled-only and RSPA-Cox, one-step, on the replicates where every
 method of the group converged) gives the figures and Table S2; ``root`` the root

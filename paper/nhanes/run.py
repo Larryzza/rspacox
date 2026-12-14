@@ -1,26 +1,23 @@
 #!/usr/bin/env python3
 """Repeated splits of the NHANES analysis pool (Section 4).
 
-    python nhanes/run.py --analysis A --splits 500 --workers 8 [--censoring km] [--solver root]
+    python nhanes/run.py --splits 500 --workers 8 [--solver root]
 
-Analysis A has age in X, Analysis B only in Z. X holds the five risk factors (and age in
-Analysis A), each winsorized at its 0.5th and 99.5th percentiles in the pool and standardized,
-and the indicator of female sex. The target is the IPCW Cox score truncated at tau = 10 years, with
-censoring weights from a Cox model for the censoring time given X (``--censoring cox``, the paper's
-analysis) or from the reverse Kaplan-Meier estimator (``--censoring km``, the comparison table of the
-Supplementary Material).
+X holds the five risk factors and age, each winsorized at its 0.5th and 99.5th percentiles in the pool
+and standardized, and the indicator of female sex. The target is the IPCW Cox score truncated at
+tau = 10 years, with censoring weights from a Cox model for the censoring time given X.
 
 Each split labels a random 20% of the pool and masks the outcomes of the rest, the unlabelled
-sample. Estimators: ``labelled`` (labelled-only), RSPA-Cox with ``luna``, ``nano`` and
-``luna_nano`` (both), and the outcome-informed rules ``followup`` (the observed follow-up time) and
-``luna_outcome`` (Luna given the observed outcome). RSPA-Cox is the one-step estimator (``--solver
-one_step``, the paper's analysis) or the root of the estimating equation (``--solver root``, compared
-with the one-step estimator in Section S8). The splits are numbered 0-499; split -1 is ``full_pool``,
-the labelled-only estimator on the whole pool, the reference.
+sample. Estimators (Table 1): ``labelled`` (labelled-only); RSPA-Cox with ``luna``, ``nano`` and
+``luna_nano`` (both), the predictions based on participant characteristics; ``luna_s<sigma>``, with
+Luna given the artificial surrogate T + sigma |e| (nhanes/llm.py --surrogate-sd), and ``joint_s<sigma>``,
+with those predictions jointly with ``luna`` and ``nano``, for sigma = 10, 5 and 1. RSPA-Cox is the
+one-step estimator (``--solver one_step``, the paper's analysis) or the root of the estimating equation
+(``--solver root``, compared with the one-step estimator in Section S7). The splits are numbered 0-499;
+split -1 is ``full_pool``, the labelled-only estimator on the whole pool, the reference.
 
-Writes ``results/nhanes/fits_<analysis>.csv``, with ``_km`` added for ``--censoring km`` and ``_root``
-for ``--solver root`` (``fits_A_root.csv``, ``fits_A_km_root.csv``), one row per split, method and
-coefficient. An interrupted run resumes from the last complete split.
+Writes ``results/nhanes/fits.csv``, or ``fits_root.csv`` for ``--solver root``, one row per split,
+method and coefficient. An interrupted run resumes from the last complete split.
 """
 
 from __future__ import annotations
@@ -50,8 +47,12 @@ HORIZONS = np.array([2.0, 4.0, 6.0, 8.0, 12.0])
 P_RANGE = (1e-4, 1 - 1e-4)
 BEYOND = 100.0
 WINSOR = (0.005, 0.995)
-RULES = {"luna": (0,), "nano": (1,), "luna_nano": (0, 1), "followup": (2,), "luna_outcome": (3,)}
-FIELDS = ("analysis", "split", "method", "coefficient", "estimate", "se", "message")
+SIGMAS = (10, 5, 1)
+PREDICTIONS_USED = ("luna", "nano", *(f"luna_surrogate_{s}" for s in SIGMAS))
+RULES = {"luna": (0,), "nano": (1,), "luna_nano": (0, 1),
+         **{f"luna_s{s}": (2 + k,) for k, s in enumerate(SIGMAS)},
+         **{f"joint_s{s}": (0, 1, 2 + k) for k, s in enumerate(SIGMAS)}}
+FIELDS = ("split", "method", "coefficient", "estimate", "se", "message")
 
 
 # ---------------------------------------------------------------------------- auxiliary event times
@@ -64,7 +65,7 @@ def _log_survival(p: np.ndarray) -> np.ndarray:
 
 
 def auxiliary_times(p: np.ndarray, tau: float = TAU) -> np.ndarray:
-    """Auxiliary event times from death probabilities at HORIZONS (Section S11).
+    """Auxiliary event times from death probabilities at HORIZONS (Section S9).
 
     The threshold c is the midpoint between successive distinct probabilities at tau for which the
     share of probabilities above c is closest to their mean; the time is when the curve, linear in
@@ -94,9 +95,9 @@ def auxiliary_times(p: np.ndarray, tau: float = TAU) -> np.ndarray:
 
 # ---------------------------------------------------------------------------- data
 
-def load(analysis: str) -> dict:
+def load() -> dict:
     pool = pd.read_csv(COHORT).sort_values(["female", "SEQN"]).reset_index(drop=True)
-    x = [*RISK_FACTORS, "age"] if analysis == "A" else list(RISK_FACTORS)
+    x = [*RISK_FACTORS, "age"]
     columns = []
     for name in x:
         low, high = pool[name].quantile(WINSOR)
@@ -106,14 +107,13 @@ def load(analysis: str) -> dict:
     time = pool["followup_years"].to_numpy(float)
     time = np.where(time > 0, time, 1.0 / 24.0)
     probabilities = {}
-    for name in ("luna", "nano", "luna_outcome"):
+    for name in PREDICTIONS_USED:
         p = pool[["SEQN"]].merge(pd.read_csv(PREDICTIONS / f"{name}.csv"), on="SEQN", how="left",
                                  validate="one_to_one")
         probabilities[name] = p[[f"p_death_{int(h)}y" for h in HORIZONS]].to_numpy(float)
         if np.isnan(probabilities[name]).any():
             raise ValueError(f"{name}: participants without predictions")
-    pred = np.column_stack([auxiliary_times(probabilities["luna"]), auxiliary_times(probabilities["nano"]),
-                            time, auxiliary_times(probabilities["luna_outcome"])])
+    pred = np.column_stack([auxiliary_times(probabilities[name]) for name in PREDICTIONS_USED])
     return {"X": X, "time": time, "event": pool["death"].to_numpy() == 1, "pred": pred,
             "names": [*x, "female"]}
 
@@ -123,12 +123,12 @@ def load(analysis: str) -> dict:
 _DATA: dict = {}
 
 
-def _init(analysis: str, censoring: str, solver: str = "one_step") -> None:
-    _DATA.update(load(analysis), analysis=analysis, censoring=censoring, solver=solver)
+def _init(solver: str = "one_step") -> None:
+    _DATA.update(load(), solver=solver)
 
 
 def _data(*args) -> _core.Data:
-    return _core.Data(*args, TAU, _DATA["censoring"])
+    return _core.Data(*args, TAU, "cox")
 
 
 def _labelled(d: _core.Data):
@@ -153,7 +153,7 @@ def _rows(split: int, method: str, function, d: _core.Data) -> list[dict]:
     except Exception as exc:  # recorded; the summary drops splits with a failed fit
         p = d.X.shape[1]
         estimate, se, message = np.full(p, np.nan), np.full(p, np.nan), f"{type(exc).__name__}: {exc}"[:200]
-    return [{"analysis": _DATA["analysis"], "split": split, "method": method, "coefficient": name,
+    return [{"split": split, "method": method, "coefficient": name,
              "estimate": repr(float(b)), "se": repr(float(s)), "message": message}
             for name, b, s in zip(_DATA["names"], estimate, se)]
 
@@ -184,26 +184,20 @@ def _done(path: Path, p: int) -> set[int]:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--analysis", choices=("A", "B"), required=True)
     parser.add_argument("--splits", type=int, default=500)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--output-dir", type=Path, default=RESULTS)
-    parser.add_argument("--censoring", choices=("cox", "km"), default="cox",
-                        help="censoring weights: Cox model given X (default, the paper) or Kaplan-Meier")
     parser.add_argument("--solver", choices=("one_step", "root"), default="one_step",
                         help="RSPA-Cox by one Newton step (default, the paper) or the root of the equation")
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    suffix = ("_km" if args.censoring == "km" else "") + ("_root" if args.solver == "root" else "")
-    path = args.output_dir / f"fits_{args.analysis}{suffix}.csv"
-    done = _done(path, len(RISK_FACTORS) + (2 if args.analysis == "A" else 1))
+    path = args.output_dir / ("fits_root.csv" if args.solver == "root" else "fits.csv")
+    done = _done(path, len(RISK_FACTORS) + 2)
     todo = [s for s in range(-1, args.splits) if s not in done]
-    print(f"[analysis {args.analysis}, {args.censoring} weights, {args.solver}] {len(todo)} splits to run "
-          "(and the full pool)",
-          flush=True)
+    print(f"[{args.solver}] {len(todo)} splits to run (and the full pool)", flush=True)
     new = not path.exists()
     with path.open("a", newline="") as handle, ProcessPoolExecutor(
-            args.workers, initializer=_init, initargs=(args.analysis, args.censoring, args.solver)) as pool:
+            args.workers, initializer=_init, initargs=(args.solver,)) as pool:
         writer = csv.DictWriter(handle, fieldnames=FIELDS)
         if new:
             writer.writeheader()
@@ -211,7 +205,7 @@ def main(argv=None) -> int:
             writer.writerows(rows)
             handle.flush()
             if k % 25 == 0 or k == len(todo):
-                print(f"[analysis {args.analysis}] {k}/{len(todo)}", flush=True)
+                print(f"[{args.solver}] {k}/{len(todo)}", flush=True)
     return 0
 
 

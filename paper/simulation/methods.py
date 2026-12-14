@@ -4,8 +4,8 @@
 - RSPA-Cox with prediction rule 1, rule 2 or both, by the one-step estimator (default) and
   by the root of the estimating equation, fitted with ``rspacox.rspacox``.
 
-Every estimator uses the censoring weights named by ``Data.censoring`` (``"cox"``, a Cox model
-for the censoring time given X, in the paper; ``"km"``, the reverse Kaplan-Meier estimator).
+Every estimator uses the censoring weights named by ``Data.censoring``, a Cox model for the
+censoring time given X in the paper.
 Every function returns (estimate, standard error) or raises on failure.
 """
 

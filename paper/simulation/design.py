@@ -1,6 +1,6 @@
 """Simulation design: data-generating processes, prediction rules and reference values.
 
-Settings (Section 3 and Section S10 of the paper). X = (X1, X2) are the covariates of the
+Settings (Section 3 of the paper). X = (X1, X2) are the covariates of the
 working Cox model; Z = (Z1, Z2) are available to the prediction rules only.
 
 - Setting 1 (``s1``, correctly specified): X1 ~ Bernoulli(0.5), X2 ~ N(0, 1),

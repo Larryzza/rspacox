@@ -8,14 +8,10 @@ censoring level, method and coefficient) and, once per setting,
 ``results/simulation/references_<setting>.json`` (tau, beta_tau^*, the censoring hazards and
 the partial-likelihood limits). An interrupted run resumes from the last complete
 replicate. ``--methods`` restricts the run to some of the methods in ``methods.METHODS``.
-``--surrogate-sd s1,s2`` replaces the noise SDs of Z1 and Z2 in Settings 1 and 2 (use it with
-``--output-dir``; the reference values do not depend on Z).
 
-Every estimator weights by the inverse of an estimate of the censoring survival function:
-``--censoring cox`` (default, the paper) fits a Cox model for the censoring time given X,
-``--censoring km`` uses the reverse Kaplan-Meier estimator and needs an ``--output-dir``
-other than results/simulation. The choice is recorded in ``<setting>_n<n>.json`` next to the
-replicates, and a run does not resume a file written with the other choice.
+Every estimator weights by the inverse of the censoring survival function estimated from a Cox
+model for the censoring time given X. This choice is recorded in ``<setting>_n<n>.json`` next to
+the replicates, and a run does not resume a file written with another choice.
 ``--recompute-references`` computes the reference values again and reports the largest
 difference from the stored ones before replacing them.
 """
@@ -25,7 +21,6 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import csv
-import dataclasses
 import json
 from pathlib import Path
 import sys
@@ -76,13 +71,12 @@ def references(setting: str, directory: Path = RESULTS, recompute: bool = False)
 _STATE: dict = {}
 
 
-def _init(setting: str, refs: dict, method_names: list[str], surrogate_sd=None,
-          censoring: str = "cox") -> None:
+CENSORING = "cox"
+
+
+def _init(setting: str, refs: dict, method_names: list[str]) -> None:
     dgp = design.SETTINGS[setting]
-    if surrogate_sd is not None:
-        dgp = dataclasses.replace(dgp, surrogate_sd=tuple(surrogate_sd))
-    _STATE.update(dgp=dgp, rules=design.train_rules(dgp), refs=refs, methods=method_names,
-                  censoring=censoring)
+    _STATE.update(dgp=dgp, rules=design.train_rules(dgp), refs=refs, methods=method_names)
 
 
 def _fit(name, d):
@@ -108,7 +102,7 @@ def run_replicate(replicate: int, n: int) -> list[dict]:
         for m in design.UNLABELED_SIZES:
             u = rep.unlabeled_pool[:m]
             d = _core.Data(X_l, time, event, pred_l, rep.X[u], rep.pred[u], tau,
-                           censoring=_STATE["censoring"])
+                           censoring=CENSORING)
             for name in _STATE["methods"]:
                 if name in LABELLED_ONLY:
                     labelled.setdefault(name, _fit(name, d))
@@ -143,11 +137,6 @@ def main(argv=None) -> int:
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--methods", default=",".join(methods.METHODS))
     parser.add_argument("--output-dir", type=Path, default=RESULTS)
-    parser.add_argument("--surrogate-sd", type=lambda v: tuple(float(x) for x in v.split(",")),
-                        default=None, help="noise SDs of Z1,Z2 (Settings 1 and 2 only)")
-    parser.add_argument("--censoring", choices=("cox", "km"), default="cox",
-                        help="censoring weights: Cox model given X (default, the paper) or "
-                             "reverse Kaplan-Meier")
     parser.add_argument("--recompute-references", action="store_true",
                         help="recompute the reference values and compare with the stored ones")
     args = parser.parse_args(argv)
@@ -155,20 +144,12 @@ def main(argv=None) -> int:
     unknown = sorted(set(names) - set(methods.METHODS))
     if unknown:
         parser.error(f"unknown methods {unknown}")
-    if args.surrogate_sd is not None:
-        if design.SETTINGS[args.setting].design not in ("correct", "time_varying") \
-                or len(args.surrogate_sd) != 2:
-            parser.error("--surrogate-sd takes two values and applies to Settings 1 and 2")
-        if args.output_dir.resolve() == RESULTS.resolve():
-            parser.error("--surrogate-sd needs an --output-dir other than results/simulation")
-    if args.censoring != "cox" and args.output_dir.resolve() == RESULTS.resolve():
-        parser.error("--censoring km needs an --output-dir other than results/simulation")
 
     refs = references(args.setting, args.output_dir, recompute=args.recompute_references)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     path = args.output_dir / f"{args.setting}_n{args.n}.csv"
     settings_path = path.with_suffix(".json")
-    run_settings = {"censoring": args.censoring}
+    run_settings = {"censoring": CENSORING}
     if path.exists():
         stored = json.loads(settings_path.read_text()) if settings_path.exists() else {}
         if stored != run_settings:
@@ -179,12 +160,12 @@ def main(argv=None) -> int:
     done = _done(path, per_replicate)
     todo = [r for r in range(args.first, args.first + args.replicates) if r not in done]
     print(f"[{args.setting} n={args.n}] tau = {refs['tau']:.3f}; {len(todo)} replicates to run; "
-          f"{args.censoring} censoring weights",
+          "Cox censoring weights",
           flush=True)
     new = not path.exists()
     with path.open("a", newline="") as handle, ProcessPoolExecutor(
             max_workers=args.workers, initializer=_init,
-            initargs=(args.setting, refs, names, args.surrogate_sd, args.censoring)) as pool:
+            initargs=(args.setting, refs, names)) as pool:
         writer = csv.DictWriter(handle, fieldnames=FIELDS)
         if new:
             writer.writeheader()
