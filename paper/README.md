@@ -40,8 +40,8 @@ error, and replicates 1-20 are identical to the first 20 of the full run. Each
 |---|---|
 | `summary/table1.tex` | Table S1 |
 | `figures/figure1_distributions.pdf` | Fig. 1 (estimates, Settings 1-4) |
-| `figures/figure2_mse_ratios.pdf` | Fig. 2 (mean squared error ratios) |
-| `figures/figure3_coverage.pdf` | Fig. 3 (coverage, n = 200 and 500) |
+| `figures/figure2_coverage.pdf` | Fig. 2 (coverage, n = 200 and 500) |
+| `figures/figure3_mse_ratios.pdf` | Fig. 3 (mean squared error ratios) |
 | `summary/table_s1.tex` | Table S2 (Settings 1-4) |
 | `figures/figureS1_coverage_25.pdf`, `figures/figureS2_coverage_50.pdf` | Figs S1 and S2 |
 | `summary/root_vs_onestep.csv`, `summary/root_failures.csv` | Section S7, root of the estimating equation |

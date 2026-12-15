@@ -10,10 +10,10 @@ of the prediction rules.
 
 - ``figure1_distributions.pdf``: estimates of the X1 coefficient, n = 500, m = 3000 and 25%
   censoring;
-- ``figure2_mse_ratios.pdf``: mean squared error ratios of the labelled-only estimator to
-  RSPA-Cox for the X1 coefficient against m, for n = 200 and 500 and 25% censoring;
-- ``figure3_coverage.pdf``: coverage of beta_tau^* for the X1 coefficient, n = 200 and 500,
+- ``figure2_coverage.pdf``: coverage of beta_tau^* for the X1 coefficient, n = 200 and 500,
   m = 3000 and 25% censoring;
+- ``figure3_mse_ratios.pdf``: mean squared error ratios of the labelled-only estimator to
+  RSPA-Cox for the X1 coefficient against m, for n = 200 and 500 and 25% censoring;
 - ``figureS1_coverage_25.pdf``, ``figureS2_coverage_50.pdf``: coverage for both
   coefficients, n = 200 and 500, m = 3000, at 25% and 50% censoring.
 """
@@ -269,8 +269,8 @@ def main(argv=None) -> int:
     out = args.results / "figures"
     written = [
         distributions(data, out / "figure1_distributions.pdf"),
-        mse_ratios(metrics, out / "figure2_mse_ratios.pdf"),
-        coverage(metrics, out / "figure3_coverage.pdf"),
+        coverage(metrics, out / "figure2_coverage.pdf"),
+        mse_ratios(metrics, out / "figure3_mse_ratios.pdf"),
         coverage(metrics, out / "figureS1_coverage_25.pdf", coefficients=("X1", "X2")),
         coverage(metrics, out / "figureS2_coverage_50.pdf", censoring=0.5,
                  coefficients=("X1", "X2")),
